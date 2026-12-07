@@ -22,10 +22,13 @@ int main()
 
 	connect(ServerSocket, (SOCKADDR*)&ServerSockAddr, sizeof(ServerSockAddr));
 
+	srand(time(0));
+	char Buffer[1024] = { 0, };
+
+	sprintf_s(Buffer, "%d", rand() % 100);
+
 	while (true)
 	{
-		char Buffer[1024] = { "Hello World" };
-
 		int SentBytes = send(ServerSocket, Buffer, (int)(strlen(Buffer) + 1), 0);
 
 		int RecvBytes = recv(ServerSocket, Buffer, sizeof(Buffer), 0);
