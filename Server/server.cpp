@@ -1,7 +1,6 @@
 #define FD_SETSIZE			100
 
 #include <iostream>
-
 #include <WinSock2.h>
 
 #pragma comment(lib, "ws2_32")
@@ -17,7 +16,7 @@ int main()
 	memset(&ListenSockAddr, 0, sizeof(ListenSockAddr));
 	ListenSockAddr.sin_family = PF_INET;
 	ListenSockAddr.sin_addr.s_addr = INADDR_ANY;
-	ListenSockAddr.sin_port = 18080;
+	ListenSockAddr.sin_port = htons(18080);
 
 	bind(ListenSocket, (SOCKADDR*)&ListenSockAddr, sizeof(ListenSockAddr));
 	listen(ListenSocket, 0);
@@ -46,6 +45,7 @@ int main()
 		if (ChangeCount == 0)
 		{
 			//서버에서 그냥 매 Tick마다 할일
+			//std::cout << "Server Process..." << std::endl;
 			continue;
 		}
 		else
@@ -75,7 +75,9 @@ int main()
 							break;
 						}
 
-						std::cout << Buffer << std::endl;
+						std::cout << "from client : " <<  Buffer << std::endl;
+
+						int SentBytes = send(ReadSockets.fd_array[i], Buffer, (int)(strlen(Buffer) + 1), 0);
 					}
 				}
 			}
