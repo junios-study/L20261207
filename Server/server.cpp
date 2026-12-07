@@ -1,12 +1,40 @@
 #define FD_SETSIZE			100
 
+#define NOMINMAX
+
 #include <iostream>
 #include <WinSock2.h>
+#include <string>
+
+#include "flatbuffers/flatbuffers.h"
+#include "UserEvents_generated.h"
+#include "Common.h"
 
 #pragma comment(lib, "ws2_32")
 
+
+
+void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message)
+{
+	auto LoginEventData = UserEvents::CreateS2C_PlayerChat(
+		Builder,
+		PlayerID,
+		Builder.CreateString(UserID),
+		Builder.CreateString(Message)
+	);
+	auto EventData = UserEvents::CreateEventData(Builder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_PlayerChat,
+		LoginEventData.Union());
+	Builder.Finish(EventData); //[][][][][]..[][][][]
+}
+
+
+
+
 int main()
 {
+
 	WSAData wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
 

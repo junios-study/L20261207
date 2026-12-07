@@ -1,0 +1,38 @@
+namespace UserEvents;
+
+enum ChatType : byte {
+	All = 0,
+	Team = 1,
+	Private = 2,
+	System = 3
+}
+
+table C2S_PlayerChat {
+	player_id:uint32;
+	user_id:string;
+	message:string;
+	chat_type:ChatType;
+}
+
+table S2C_PlayerChat {
+	player_id:uint32;
+	user_id:string;
+	message:string;
+	chat_type:ChatType;
+}
+
+
+union EventType {
+	C2S_PlayerChat,
+	S2C_PlayerChat
+}
+
+table EventData {
+	timestamp:uint64;
+	data : EventType;
+}
+
+root_type  EventData;
+
+//EventType Timestamp
+//[][][][]  [][][][][][][][] [][][][][][]..[]
