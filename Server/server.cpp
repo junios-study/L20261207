@@ -70,14 +70,26 @@ int main()
 						int RecvBytes = recv(ReadSockets.fd_array[i], Buffer, 1024, 0);
 						if (RecvBytes <= 0)
 						{
-							FD_CLR(ReadSockets.fd_array[i], &ReadSockets);
+							//[][]
 							closesocket(ReadSockets.fd_array[i]);
+							FD_CLR(ReadSockets.fd_array[i], &ReadSockets);
 							break;
 						}
 
 						std::cout << "from client : " <<  Buffer << std::endl;
 
-						int SentBytes = send(ReadSockets.fd_array[i], Buffer, (int)(strlen(Buffer) + 1), 0);
+						//all send
+
+						for (int j = 0; j < (int)ReadSockets.fd_count; ++j)
+						{
+							if (ReadSockets.fd_array[j] == ListenSocket)
+							{
+								continue;
+							}
+
+							int SentBytes = send(ReadSockets.fd_array[j], Buffer, (int)(strlen(Buffer) + 1), 0);
+						}
+
 					}
 				}
 			}

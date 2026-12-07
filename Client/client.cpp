@@ -25,17 +25,16 @@ int main()
 	srand(time(0));
 	char Buffer[1024] = { 0, };
 
-	sprintf_s(Buffer, "%d", rand() % 100);
-
 	while (true)
 	{
+		std::cout << "Chat : ";
+		std::cin >> Buffer;
+
 		int SentBytes = send(ServerSocket, Buffer, (int)(strlen(Buffer) + 1), 0);
 
 		int RecvBytes = recv(ServerSocket, Buffer, sizeof(Buffer), 0);
 
 		std::cout << "from server : " << Buffer << std::endl;
-
-		Sleep(500);
 	}
 
 	closesocket(ServerSocket);
