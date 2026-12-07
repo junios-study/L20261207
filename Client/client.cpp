@@ -22,7 +22,7 @@ int main()
 
 	connect(ServerSocket, (SOCKADDR*)&ServerSockAddr, sizeof(ServerSockAddr));
 
-	srand(time(0));
+	srand((unsigned int)time(0));
 	char Buffer[1024] = { 0, };
 
 	while (true)
