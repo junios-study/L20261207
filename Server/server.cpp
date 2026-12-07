@@ -1,0 +1,90 @@
+#define FD_SETSIZE			100
+
+#include <iostream>
+
+#include <WinSock2.h>
+
+#pragma comment(lib, "ws2_32")
+
+int main()
+{
+	WSAData wsaData;
+	WSAStartup(MAKEWORD(2, 2), &wsaData);
+
+	SOCKET ListenSocket = socket(AF_INET, SOCK_STREAM, 0);
+
+	SOCKADDR_IN ListenSockAddr;
+	memset(&ListenSockAddr, 0, sizeof(ListenSockAddr));
+	ListenSockAddr.sin_family = PF_INET;
+	ListenSockAddr.sin_addr.s_addr = INADDR_ANY;
+	ListenSockAddr.sin_port = 18080;
+
+	bind(ListenSocket, (SOCKADDR*)&ListenSockAddr, sizeof(ListenSockAddr));
+	listen(ListenSocket, 0);
+
+	//socket list, recv sockets
+	fd_set ReadSockets;
+	fd_set CopyReadSockets;
+
+	FD_ZERO(&ReadSockets);
+	FD_ZERO(&CopyReadSockets);
+
+	//set add ListenSocket
+	FD_SET(ListenSocket, &ReadSockets);
+
+	//Single Process
+
+	TIMEVAL TimeOut;
+	TimeOut.tv_sec = 0;
+	TimeOut.tv_usec = 0;
+	//blocking
+	while (true)
+	{
+		CopyReadSockets = ReadSockets;
+		int ChangeCount = select(0, &CopyReadSockets, 0, 0, &TimeOut);
+
+		if (ChangeCount == 0)
+		{
+			//서버에서 그냥 매 Tick마다 할일
+			continue;
+		}
+		else
+		{
+			//network 처리
+			for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
+			{
+				if (FD_ISSET(ReadSockets.fd_array[i], &CopyReadSockets))
+				{
+					if (ReadSockets.fd_array[i] == ListenSocket)
+					{
+						SOCKADDR_IN ClientSockAddr;
+						memset(&ClientSockAddr, 0, sizeof(ClientSockAddr));
+						int ClientSockAddrLength = sizeof(ClientSockAddr);
+
+						SOCKET ClientSocket = accept(ReadSockets.fd_array[i], (SOCKADDR*)&ClientSockAddr, &ClientSockAddrLength);
+						FD_SET(ClientSocket, &ReadSockets);
+					}
+					else
+					{
+						char Buffer[1024];
+						int RecvBytes = recv(ReadSockets.fd_array[i], Buffer, 1024, 0);
+						if (RecvBytes <= 0)
+						{
+							FD_CLR(ReadSockets.fd_array[i], &ReadSockets);
+							closesocket(ReadSockets.fd_array[i]);
+							break;
+						}
+
+						std::cout << Buffer << std::endl;
+					}
+				}
+			}
+		}
+	}
+
+
+
+	WSACleanup();
+
+	return 0;
+}
