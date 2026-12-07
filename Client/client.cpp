@@ -16,7 +16,7 @@ int main()
 	SOCKADDR_IN ServerSockAddr;
 	ZeroMemory(&ServerSockAddr, 0);
 	ServerSockAddr.sin_family = PF_INET;
-	ServerSockAddr.sin_addr.s_addr = inet_addr("127.0.0.1");
+	ServerSockAddr.sin_addr.s_addr = inet_addr("192.168.0.173");
 	ServerSockAddr.sin_port = htons(18080);
 	int ServerSockAddrLength = sizeof(ServerSockAddr);
 
@@ -30,6 +30,7 @@ int main()
 		std::cout << "Chat : ";
 		std::cin >> Buffer;
 
+		//Hello'\0'World'\0'
 		int SentBytes = send(ServerSocket, Buffer, (int)(strlen(Buffer) + 1), 0);
 
 		int RecvBytes = recv(ServerSocket, Buffer, sizeof(Buffer), 0);
