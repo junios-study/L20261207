@@ -1,3 +1,4 @@
+#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #define FD_SETSIZE			100
 
 #define NOMINMAX
@@ -12,33 +13,23 @@
 
 #pragma comment(lib, "ws2_32")
 
+SOCKET ListenSocket;
+fd_set ReadSockets;
 
 
-void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message)
-{
-	auto LoginEventData = UserEvents::CreateS2C_PlayerChat(
-		Builder,
-		PlayerID,
-		Builder.CreateString(UserID),
-		Builder.CreateString(Message)
-	);
-	auto EventData = UserEvents::CreateEventData(Builder,
-		GetTimeStamp(),
-		UserEvents::EventType_S2C_PlayerChat,
-		LoginEventData.Union());
-	Builder.Finish(EventData); //[][][][][]..[][][][]
-}
+void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message);
+
+void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
 
 
-
+//entry point
 int main()
 {
-
 	WSAData wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
 
-	SOCKET ListenSocket = socket(AF_INET, SOCK_STREAM, 0);
+	ListenSocket = socket(AF_INET, SOCK_STREAM, 0);
 
 	SOCKADDR_IN ListenSockAddr;
 	memset(&ListenSockAddr, 0, sizeof(ListenSockAddr));
@@ -50,7 +41,6 @@ int main()
 	listen(ListenSocket, 0);
 
 	//socket list, recv sockets
-	fd_set ReadSockets;
 	fd_set CopyReadSockets;
 
 	FD_ZERO(&ReadSockets);
@@ -85,39 +75,29 @@ int main()
 				{
 					if (ReadSockets.fd_array[i] == ListenSocket)
 					{
+						//accept
 						SOCKADDR_IN ClientSockAddr;
 						memset(&ClientSockAddr, 0, sizeof(ClientSockAddr));
 						int ClientSockAddrLength = sizeof(ClientSockAddr);
 
 						SOCKET ClientSocket = accept(ReadSockets.fd_array[i], (SOCKADDR*)&ClientSockAddr, &ClientSockAddrLength);
 						FD_SET(ClientSocket, &ReadSockets);
+						std::cout << "Player Connected. " << inet_ntoa(ClientSockAddr.sin_addr) << std::endl;
 					}
 					else
 					{
-						char Buffer[1024];
-						int RecvBytes = recv(ReadSockets.fd_array[i], Buffer, 1024, 0);
+						//flatbuffer로 변환된 패킷 받는 부분
+						char Buffer[4096] = { 0, };
+						int RecvBytes = RecvPacket(ReadSockets.fd_array[i], Buffer);
+
 						if (RecvBytes <= 0)
 						{
-							//[][]
 							closesocket(ReadSockets.fd_array[i]);
 							FD_CLR(ReadSockets.fd_array[i], &ReadSockets);
 							break;
 						}
 
-						std::cout << "from client : " <<  Buffer << std::endl;
-
-						//all send
-
-						for (int j = 0; j < (int)ReadSockets.fd_count; ++j)
-						{
-							if (ReadSockets.fd_array[j] == ListenSocket)
-							{
-								continue;
-							}
-
-							int SentBytes = send(ReadSockets.fd_array[j], Buffer, (int)(strlen(Buffer) + 1), 0);
-						}
-
+						ProcessPacket(ReadSockets.fd_array[i], Buffer);
 					}
 				}
 			}
@@ -129,4 +109,94 @@ int main()
 	WSACleanup();
 
 	return 0;
+}
+
+
+void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message)
+{
+	auto LoginEventData = UserEvents::CreateS2C_PlayerChat(
+		Builder,
+		PlayerID,
+		Builder.CreateString(UserID),
+		Builder.CreateString(Message)
+	);
+	auto EventData = UserEvents::CreateEventData(Builder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_PlayerChat,
+		LoginEventData.Union());
+	Builder.Finish(EventData); //[][][][][]..[][][][]
+}
+
+//class Command
+//{
+//
+//};
+//
+//class MoveCommand : public Command
+//{
+//
+//};
+//
+//class ChatCommon : public Command
+//{
+//
+//};
+
+//struct EventData
+//{
+//	int timestampe;
+//	enum EventType;
+//	C2S_PlayerChat Data;
+//	S2C_PlayerChat Data;
+//};
+//C2S_PlayerChat
+void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
+{
+	//builder 패턴
+	//class -> raw pointer(byte array) -> serialize
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	//raw pointer -> class 형태 변환 -> deserialize
+	//[][][] -> playerid, userid, message 변환
+	auto RecvEventData = UserEvents::GetEventData(OutBuffer);
+
+	std::cout << RecvEventData->timestamp() << std::endl;
+
+	switch (RecvEventData->data_type())
+	{
+		case UserEvents::EventType_C2S_PlayerChat:
+		{
+			auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
+			if (ChatData)
+			{
+				CreateS2C_PlayerChat(SendBuilder,
+					ChatData->player_id(),
+					ChatData->user_id()->c_str(),
+					ChatData->message()->c_str());
+
+				//Session
+				//playerid
+				//userid
+				//위치
+				//인벤토리
+				//스텟
+				//socket
+				//DB 연결해서 가져오기
+				//핑정보
+				//Session Manager
+				for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
+				{
+					if (ReadSockets.fd_array[i] != ListenSocket)
+					{
+						SendPacket(ReadSockets.fd_array[i], SendBuilder);
+					}
+				}
+			}
+			else
+			{
+
+			}
+		}
+		break;
+	}
 }

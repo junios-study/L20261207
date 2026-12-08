@@ -14,6 +14,8 @@ ULONGLONG GetTimeStamp()
 	return GetTickCount64();
 }
 
+
+//[][][][]  [][][][][]... flatbuffer로 만든 패킷
 int SendPacket(SOCKET Receiver, flatbuffers::FlatBufferBuilder& Builder)
 {
 	//메세지 크기
@@ -34,7 +36,7 @@ int SendPacket(SOCKET Receiver, flatbuffers::FlatBufferBuilder& Builder)
 	return SentBytes;
 }
 
-int RecvPacket(SOCKET Receiver, flatbuffers::FlatBufferBuilder& Builder)
+int RecvPacket(SOCKET Receiver, char* OutBuffer)
 {
 	int PacketSize = 0;
 	//4byte
@@ -48,7 +50,7 @@ int RecvPacket(SOCKET Receiver, flatbuffers::FlatBufferBuilder& Builder)
 	PacketSize = ntohl(PacketSize);
 
 	//실제 패킷 크기는 다 다름
-	RecvBytes = recv(Receiver, (char*)Builder.GetBufferPointer(), PacketSize, MSG_WAITALL);
+	RecvBytes = recv(Receiver, OutBuffer, PacketSize, MSG_WAITALL);
 
 	return RecvBytes;
 }
