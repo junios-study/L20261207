@@ -17,7 +17,7 @@ SOCKET ListenSocket;
 fd_set ReadSockets;
 
 
-void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message);
+void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
@@ -112,7 +112,7 @@ int main()
 }
 
 
-void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message)
+void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message)
 {
 	auto LoginEventData = UserEvents::CreateS2C_PlayerChat(
 		Builder,
@@ -164,39 +164,44 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 
 	switch (RecvEventData->data_type())
 	{
-		case UserEvents::EventType_C2S_PlayerChat:
+	case UserEvents::EventType_C2S_PlayerChat:
+	{
+		auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
+		if (ChatData)
 		{
-			auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
-			if (ChatData)
-			{
-				CreateS2C_PlayerChat(SendBuilder,
-					ChatData->player_id(),
-					ChatData->user_id()->c_str(),
-					ChatData->message()->c_str());
+			std::cout << ChatData->user_id()->c_str() << std::endl;
+			std::cout << ChatData->message()->c_str() << std::endl;
 
-				//Session
-				//playerid
-				//userid
-				//위치
-				//인벤토리
-				//스텟
-				//socket
-				//DB 연결해서 가져오기
-				//핑정보
-				//Session Manager
-				for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
+
+			CreateS2C_PlayerChat(SendBuilder,
+				ChatData->player_id(),
+				ChatData->user_id()->c_str(),
+				ChatData->message()->c_str()
+			);
+
+			//Session
+			//playerid
+			//userid
+			//위치
+			//인벤토리
+			//스텟
+			//socket
+			//DB 연결해서 가져오기
+			//핑정보
+			//Session Manager
+			for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
+			{
+				if (ReadSockets.fd_array[i] != ListenSocket)
 				{
-					if (ReadSockets.fd_array[i] != ListenSocket)
-					{
-						SendPacket(ReadSockets.fd_array[i], SendBuilder);
-					}
+					SendPacket(ReadSockets.fd_array[i], SendBuilder);
 				}
 			}
-			else
-			{
-
-			}
 		}
-		break;
+		else
+		{
+
+		}
+	}
+	break;
 	}
 }

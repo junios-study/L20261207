@@ -4,6 +4,7 @@
 
 
 #include <iostream>
+#include <string>
 #include <WinSock2.h>
 
 #include "flatbuffers/flatbuffers.h"
@@ -13,7 +14,7 @@
 #pragma comment(lib, "ws2_32")
 
 
-void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message);
+void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
@@ -32,22 +33,44 @@ int main()
 	ServerSockAddr.sin_port = htons(18080);
 	int ServerSockAddrLength = sizeof(ServerSockAddr);
 
+	std::string UserID;
+
+	std::cout << "UserID : ";
+	std::getline(std::cin, UserID);
+
 	connect(ServerSocket, (SOCKADDR*)&ServerSockAddr, sizeof(ServerSockAddr));
+
+
+	std::cout << "connectd." << std::endl;
 
 	srand((unsigned int)time(0));
 	char Buffer[1024] = { 0, };
+	char Message[4096] = { 0, };
+
+	flatbuffers::FlatBufferBuilder SendBuilder;
 
 	while (true)
 	{
+		SendBuilder.Clear();
+
 		std::cout << "Chat : ";
-		std::cin >> Buffer;
+		std::cin.getline(Buffer, 1024);
 
-		//Hello'\0'World'\0'
-		int SentBytes = send(ServerSocket, Buffer, (int)(strlen(Buffer) + 1), 0);
+		CreateC2S_PlayerChat(SendBuilder,
+			(int)ServerSocket,
+			UserID.c_str(),
+			Buffer);
 
-		int RecvBytes = recv(ServerSocket, Buffer, sizeof(Buffer), 0);
+		SendPacket(ServerSocket, SendBuilder);
+		int RecvBytes = RecvPacket(ServerSocket, Message);
+		if (RecvBytes <= 0)
+		{
+			std::cout << "Disconnected.";
 
-		std::cout << "from server : " << Buffer << std::endl;
+			break;
+		}
+
+		ProcessPacket(ServerSocket, Message);
 	}
 
 	closesocket(ServerSocket);
@@ -58,9 +81,9 @@ int main()
 }
 
 
-void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, std::string UserID, std::string Message)
+void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message)
 {
-	auto LoginEventData = UserEvents::CreateS2C_PlayerChat(
+	auto LoginEventData = UserEvents::CreateC2S_PlayerChat(
 		Builder,
 		PlayerID,
 		Builder.CreateString(UserID),
@@ -68,40 +91,13 @@ void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID,
 	);
 	auto EventData = UserEvents::CreateEventData(Builder,
 		GetTimeStamp(),
-		UserEvents::EventType_S2C_PlayerChat,
+		UserEvents::EventType_C2S_PlayerChat,
 		LoginEventData.Union());
 	Builder.Finish(EventData); //[][][][][]..[][][][]
 }
 
-//class Command
-//{
-//
-//};
-//
-//class MoveCommand : public Command
-//{
-//
-//};
-//
-//class ChatCommon : public Command
-//{
-//
-//};
-
-//struct EventData
-//{
-//	int timestampe;
-//	enum EventType;
-//	C2S_PlayerChat Data;
-//	S2C_PlayerChat Data;
-//};
-//C2S_PlayerChat
-void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
+void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 {
-	//builder 패턴
-	//class -> raw pointer(byte array) -> serialize
-	flatbuffers::FlatBufferBuilder SendBuilder;
-
 	//raw pointer -> class 형태 변환 -> deserialize
 	//[][][] -> playerid, userid, message 변환
 	auto RecvEventData = UserEvents::GetEventData(OutBuffer);
@@ -110,37 +106,12 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 
 	switch (RecvEventData->data_type())
 	{
-	case UserEvents::EventType_C2S_PlayerChat:
+	case UserEvents::EventType_S2C_PlayerChat:
 	{
-		auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
+		auto ChatData = RecvEventData->data_as_S2C_PlayerChat();
 		if (ChatData)
 		{
-			CreateS2C_PlayerChat(SendBuilder,
-				ChatData->player_id(),
-				ChatData->user_id()->c_str(),
-				ChatData->message()->c_str());
-
-			//Session
-			//playerid
-			//userid
-			//위치
-			//인벤토리
-			//스텟
-			//socket
-			//DB 연결해서 가져오기
-			//핑정보
-			//Session Manager
-			for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
-			{
-				if (ReadSockets.fd_array[i] != ListenSocket)
-				{
-					SendPacket(ReadSockets.fd_array[i], SendBuilder);
-				}
-			}
-		}
-		else
-		{
-
+			std::cout << ChatData->user_id()->c_str() << " : " << ChatData->message()->c_str() << std::endl;
 		}
 	}
 	break;
