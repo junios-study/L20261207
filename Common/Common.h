@@ -5,6 +5,7 @@
 #include <iostream>
 #include <WinSock2.h>
 #include <string>
+#include <map>
 
 #include "flatbuffers/flatbuffers.h"
 #include "UserEvents_generated.h"
@@ -53,4 +54,36 @@ int RecvPacket(SOCKET Receiver, char* OutBuffer)
 	RecvBytes = recv(Receiver, OutBuffer, PacketSize, MSG_WAITALL);
 
 	return RecvBytes;
+}
+
+struct PlayerInfo
+{
+	SOCKET PlayerID;
+	int X;
+	int Y;
+	int R;
+	int G;
+	int B;
+};
+
+
+
+class FSessionManager
+{
+public:
+	void Add(SOCKET NewPlayerID, const PlayerInfo& NewPlayerInfo);
+	void Remove(SOCKET NewPlayerID);
+
+
+	std::map<SOCKET, PlayerInfo> Session;
+};
+
+void FSessionManager::Add(SOCKET NewPlayerID, const PlayerInfo& NewPlayerInfo)
+{
+	Session[NewPlayerID] = NewPlayerInfo;
+}
+
+void FSessionManager::Remove(SOCKET NewPlayerID)
+{
+	Session.erase(NewPlayerID);
 }
