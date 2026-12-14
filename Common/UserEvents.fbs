@@ -21,10 +21,42 @@ table S2C_PlayerChat {
 	chat_type:ChatType;
 }
 
+table C2S_PlayMove {
+	player_id:uint32;
+	key_code:uint16;
+	key_state:uint8;
+}
+
+
+table S2C_PlayMove {
+	player_id:uint32;
+	x:uint16;
+	y:uint16;
+}
+
+
+table S2C_Spawn {
+	player_id:uint32;
+	x:uint16;
+	y:uint16;
+	r:uint8;
+	g:uint8;
+	b:uint8;
+}
+
+table S2C_Destroy {
+	player_id:uint32;
+}
+
+
 
 union EventType {
 	C2S_PlayerChat,
-	S2C_PlayerChat
+	S2C_PlayerChat,
+	C2S_PlayMove,
+	S2C_PlayMove,
+	S2C_Spawn,
+	S2C_Destroy
 }
 
 table EventData {
