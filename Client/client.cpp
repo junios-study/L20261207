@@ -10,6 +10,10 @@
 #include <Windows.h>
 #include <process.h> //windows api
 //#include <thread> //c++ STL
+#include "SDL.h"
+
+#pragma comment(lib, "SDL2main")
+#pragma comment(lib, "SDL2")
 
 #include "flatbuffers/flatbuffers.h"
 #include "UserEvents_generated.h"
@@ -19,6 +23,11 @@
 
 std::string UserID;
 
+SDL_Window* MyWindow;
+SDL_Renderer* MyRenderer;
+SDL_Event MyEvent;
+bool bIsRunning = true;
+
 void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
@@ -27,8 +36,14 @@ unsigned RecvThread(void* Arg);
 unsigned SendThread(void* Arg);
 
 
-int main()
+int SDL_main(int argc, char* argv[])
 {
+	SDL_Init(SDL_INIT_EVERYTHING);
+
+	MyWindow = SDL_CreateWindow("Jinyoung must hanwoo.", 100, 100, 800, 600, SDL_WINDOW_SHOWN);
+
+	MyRenderer = SDL_CreateRenderer(MyWindow, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
+
 	WSAData wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
 
@@ -43,8 +58,8 @@ int main()
 
 
 
-	std::cout << "UserID : ";
-	std::getline(std::cin, UserID);
+	//std::cout << "UserID : ";
+	//std::getline(std::cin, UserID);
 
 	connect(ServerSocket, (SOCKADDR*)&ServerSockAddr, sizeof(ServerSockAddr));
 
@@ -62,6 +77,31 @@ int main()
 	ThreadHandle[0] = (HANDLE)_beginthreadex(nullptr, 0, SendThread, (void*)&ServerSocket, 0, nullptr);
 	ThreadHandle[1] = (HANDLE)_beginthreadex(nullptr, 0, RecvThread, (void*)&ServerSocket, 0, nullptr);
 
+
+	while (bIsRunning)
+	{
+		SDL_PollEvent(&MyEvent);
+
+		switch (MyEvent.type)
+		{
+		case SDL_QUIT:
+			bIsRunning = false;
+			break;
+		}
+
+		//SendBuilder.Clear();
+
+		//std::cout << "Chat : ";
+		//std::cin.getline(Buffer, 1024);
+
+		//CreateC2S_PlayerChat(SendBuilder,
+		//	(int)ServerSocket,
+		//	UserID.c_str(),
+		//	Buffer);
+
+		//SendPacket(ServerSocket, SendBuilder);
+	}
+
 	WaitForMultipleObjects(2, ThreadHandle, true, INFINITE);
 	//while (true)
 	//{
@@ -71,6 +111,9 @@ int main()
 	closesocket(ServerSocket);
 
 	WSACleanup();
+
+	SDL_DestroyWindow(MyWindow);
+	SDL_Quit();
 
 	return 0;
 }
@@ -116,25 +159,35 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 
 unsigned SendThread(void* Arg)
 {
+
 	SOCKET ServerSocket = *(SOCKET*)(Arg);
 	char Buffer[1024] = { 0, };
 
 	flatbuffers::FlatBufferBuilder SendBuilder;
 
-	while (true)
-	{
-		SendBuilder.Clear();
+	//while (bIsRunning)
+	//{
+	//	SDL_PollEvent(&MyEvent);
 
-		std::cout << "Chat : ";
-		std::cin.getline(Buffer, 1024);
+	//	switch (MyEvent.type)
+	//	{
+	//		case SDL_QUIT:
+	//			bIsRunning = false;
+	//			break;
+	//	}
 
-		CreateC2S_PlayerChat(SendBuilder,
-			(int)ServerSocket,
-			UserID.c_str(),
-			Buffer);
+	//	SendBuilder.Clear();
 
-		SendPacket(ServerSocket, SendBuilder);
-	}
+	//	//std::cout << "Chat : ";
+	//	//std::cin.getline(Buffer, 1024);
+
+	//	//CreateC2S_PlayerChat(SendBuilder,
+	//	//	(int)ServerSocket,
+	//	//	UserID.c_str(),
+	//	//	Buffer);
+
+	//	//SendPacket(ServerSocket, SendBuilder);
+	//}
 
 	return 0;
 }
@@ -151,12 +204,13 @@ unsigned RecvThread(void* Arg)
 	char Message[4096] = { 0, };
 
 
-	while (true)
+	while (bIsRunning)
 	{
 		int RecvBytes = RecvPacket(ServerSocket, Message);
 		if (RecvBytes <= 0)
 		{
 			std::cout << "Disconnected.";
+			bIsRunning = false;
 
 			break;
 		}
