@@ -74,8 +74,8 @@ int SDL_main(int argc, char* argv[])
 	//void* i;
 	
 
-	ThreadHandle[0] = (HANDLE)_beginthreadex(nullptr, 0, SendThread, (void*)&ServerSocket, 0, nullptr);
-	ThreadHandle[1] = (HANDLE)_beginthreadex(nullptr, 0, RecvThread, (void*)&ServerSocket, 0, nullptr);
+	//ThreadHandle[0] = (HANDLE)_beginthreadex(nullptr, 0, SendThread, (void*)&ServerSocket, 0, nullptr);
+	ThreadHandle[0] = (HANDLE)_beginthreadex(nullptr, 0, RecvThread, (void*)&ServerSocket, 0, nullptr);
 
 
 	while (bIsRunning)
@@ -102,7 +102,7 @@ int SDL_main(int argc, char* argv[])
 		//SendPacket(ServerSocket, SendBuilder);
 	}
 
-	WaitForMultipleObjects(2, ThreadHandle, true, INFINITE);
+	//WaitForMultipleObjects(2, ThreadHandle, true, INFINITE);
 	//while (true)
 	//{
 	//	Sleep(0);
