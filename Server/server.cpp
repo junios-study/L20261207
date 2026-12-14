@@ -13,6 +13,8 @@
 
 #pragma comment(lib, "ws2_32")
 
+FSessionManager SessionManager;
+
 SOCKET ListenSocket;
 fd_set ReadSockets;
 
@@ -21,6 +23,8 @@ void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID,
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
+
+void SendAllPlayers(const PlayerInfo& NewPlayerInfo);
 
 
 //entry point
@@ -83,6 +87,19 @@ int main()
 						SOCKET ClientSocket = accept(ReadSockets.fd_array[i], (SOCKADDR*)&ClientSockAddr, &ClientSockAddrLength);
 						FD_SET(ClientSocket, &ReadSockets);
 						std::cout << "Player Connected. " << inet_ntoa(ClientSockAddr.sin_addr) << std::endl;
+
+						//서버에 신규 유저 등록
+						PlayerInfo NewPlayer;
+						NewPlayer.PlayerID = ClientSocket;
+						NewPlayer.X = rand() % 800;
+						NewPlayer.Y = rand() % 600;
+						NewPlayer.R = rand() % 255;
+						NewPlayer.G = rand() % 255;
+						NewPlayer.B = rand() % 255;
+
+						SessionManager.Add(ClientSocket, NewPlayer);
+
+						SendAllPlayers(NewPlayer);
 					}
 					else
 					{
@@ -203,5 +220,26 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 		}
 	}
 	break;
+	}
+}
+
+void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	UserEvents::CreateS2C_Spawn(SendBuilder,
+		(uint32_t)NewPlayerInfo.PlayerID,
+		NewPlayerInfo.X,
+		NewPlayerInfo.Y,
+		NewPlayerInfo.R,
+		NewPlayerInfo.G,
+		NewPlayerInfo.B
+	);
+
+
+	for (const auto& Data : SessionManager.Session)
+	{
+		////SessionManager.Session[NewPlayerInfo.PlayerID].;
+		send(Data.second.PlayerID, (char*)SendBuilder.GetBufferPointer(), (int)SendBuilder.GetSize(), 0);
 	}
 }
