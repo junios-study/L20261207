@@ -5,7 +5,11 @@
 
 #include <iostream>
 #include <string>
+
 #include <WinSock2.h>
+#include <Windows.h>
+#include <process.h> //windows api
+//#include <thread> //c++ STL
 
 #include "flatbuffers/flatbuffers.h"
 #include "UserEvents_generated.h"
@@ -17,6 +21,9 @@
 void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
+
+unsigned RecvThread(void* Arg);
+unsigned SendThread(void* Arg);
 
 
 int main()
@@ -51,26 +58,6 @@ int main()
 
 	while (true)
 	{
-		SendBuilder.Clear();
-
-		std::cout << "Chat : ";
-		std::cin.getline(Buffer, 1024);
-
-		CreateC2S_PlayerChat(SendBuilder,
-			(int)ServerSocket,
-			UserID.c_str(),
-			Buffer);
-
-		SendPacket(ServerSocket, SendBuilder);
-		int RecvBytes = RecvPacket(ServerSocket, Message);
-		if (RecvBytes <= 0)
-		{
-			std::cout << "Disconnected.";
-
-			break;
-		}
-
-		ProcessPacket(ServerSocket, Message);
 	}
 
 	closesocket(ServerSocket);
@@ -117,3 +104,45 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 	break;
 	}
 }
+
+
+unsigned RecvThread(void* Arg)
+{
+	char Buffer[1024] = { 0, };
+
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	while (true)
+	{
+		SendBuilder.Clear();
+
+		std::cout << "Chat : ";
+		std::cin.getline(Buffer, 1024);
+
+		CreateC2S_PlayerChat(SendBuilder,
+			(int)ServerSocket,
+			UserID.c_str(),
+			Buffer);
+
+		SendPacket(ServerSocket, SendBuilder);
+	}
+}
+
+
+unsigned SendThread(void* Arg)
+{
+	while (true)
+	{
+		int RecvBytes = RecvPacket(ServerSocket, Message);
+		if (RecvBytes <= 0)
+		{
+			std::cout << "Disconnected.";
+
+			break;
+		}
+
+		ProcessPacket(ServerSocket, Message);
+	}
+
+}
+
