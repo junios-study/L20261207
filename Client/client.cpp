@@ -17,6 +17,7 @@
 
 #pragma comment(lib, "ws2_32")
 
+std::string UserID;
 
 void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
@@ -40,7 +41,7 @@ int main()
 	ServerSockAddr.sin_port = htons(18080);
 	int ServerSockAddrLength = sizeof(ServerSockAddr);
 
-	std::string UserID;
+
 
 	std::cout << "UserID : ";
 	std::getline(std::cin, UserID);
@@ -51,14 +52,21 @@ int main()
 	std::cout << "connectd." << std::endl;
 
 	srand((unsigned int)time(0));
-	char Buffer[1024] = { 0, };
-	char Message[4096] = { 0, };
 
-	flatbuffers::FlatBufferBuilder SendBuilder;
+	HANDLE ThreadHandle[2] = { 0, };
 
-	while (true)
-	{
-	}
+	//포인터의 종류를 가리지 않겠음. void* 물이랑 형태가 없다.
+	//void* i;
+	
+
+	ThreadHandle[0] = (HANDLE)_beginthreadex(nullptr, 0, SendThread, (void*)&ServerSocket, 0, nullptr);
+	ThreadHandle[1] = (HANDLE)_beginthreadex(nullptr, 0, RecvThread, (void*)&ServerSocket, 0, nullptr);
+
+	WaitForMultipleObjects(2, ThreadHandle, true, INFINITE);
+	//while (true)
+	//{
+	//	Sleep(0);
+	//}
 
 	closesocket(ServerSocket);
 
@@ -106,8 +114,9 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 }
 
 
-unsigned RecvThread(void* Arg)
+unsigned SendThread(void* Arg)
 {
+	SOCKET ServerSocket = *(SOCKET*)(Arg);
 	char Buffer[1024] = { 0, };
 
 	flatbuffers::FlatBufferBuilder SendBuilder;
@@ -126,11 +135,22 @@ unsigned RecvThread(void* Arg)
 
 		SendPacket(ServerSocket, SendBuilder);
 	}
+
+	return 0;
 }
 
-
-unsigned SendThread(void* Arg)
+struct FParamLineTrace
 {
+
+};
+
+unsigned RecvThread(void* Arg)
+{
+	SOCKET ServerSocket = *(SOCKET*)(Arg);
+
+	char Message[4096] = { 0, };
+
+
 	while (true)
 	{
 		int RecvBytes = RecvPacket(ServerSocket, Message);
@@ -143,6 +163,7 @@ unsigned SendThread(void* Arg)
 
 		ProcessPacket(ServerSocket, Message);
 	}
-
+	
+	return 0;
 }
 
