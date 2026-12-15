@@ -192,24 +192,20 @@ unsigned SendThread(void* Arg)
 				bIsRunning = false;
 				shutdown(ServerSocket, SD_BOTH);
 				closesocket(ServerSocket);
+				break;
+
+			case SDL_KEYDOWN:
+				break;
+
+			case SDL_KEYUP:
+				break;
 
 				break;
 		}
 
 		SendBuilder.Clear();
 
-
 		Render();
-
-		//std::cout << "Chat : ";
-		//std::cin.getline(Buffer, 1024);
-
-		//CreateC2S_PlayerChat(SendBuilder,
-		//	(int)ServerSocket,
-		//	UserID.c_str(),
-		//	Buffer);
-
-		//SendPacket(ServerSocket, SendBuilder);
 	}
 
 	SDL_DestroyRenderer(MyRenderer);
