@@ -227,6 +227,7 @@ void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
 {
 	flatbuffers::FlatBufferBuilder SendBuilder;
 
+	//Data
 	auto SpawnData = UserEvents::CreateS2C_Spawn(SendBuilder,
 		(uint32_t)NewPlayerInfo.PlayerID,
 		(uint16_t)NewPlayerInfo.X,
@@ -236,7 +237,13 @@ void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
 		(uint8_t)NewPlayerInfo.B
 	);
 
-	SendBuilder.Finish(SpawnData);
+	//header, code, timestamp
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_Spawn,
+		SpawnData.Union());
+
+	SendBuilder.Finish(EventData);
 
 	for (const auto& Data : SessionManager.Session)
 	{
