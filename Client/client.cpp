@@ -118,7 +118,7 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 	//[][][] -> playerid, userid, message º¯È¯
 	auto RecvEventData = UserEvents::GetEventData(OutBuffer);
 
-	std::cout << RecvEventData->timestamp() << std::endl;
+	//std::cout << RecvEventData->timestamp() << std::endl;
 
 	switch (RecvEventData->data_type())
 	{

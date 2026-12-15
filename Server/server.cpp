@@ -30,6 +30,8 @@ void SendAllPlayers(const PlayerInfo& NewPlayerInfo);
 //entry point
 int main()
 {
+	srand((unsigned int)time(0));
+
 	WSAData wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
 
