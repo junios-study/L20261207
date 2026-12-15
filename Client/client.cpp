@@ -88,9 +88,7 @@ int SDL_main(int argc, char* argv[])
 	//}
 
 
-	SDL_DestroyRenderer(MyRenderer);
-	SDL_DestroyWindow(MyWindow);
-	SDL_Quit();
+
 
 
 	WSACleanup();
@@ -193,6 +191,7 @@ unsigned SendThread(void* Arg)
 			case SDL_QUIT:
 				bIsRunning = false;
 				shutdown(ServerSocket, SD_BOTH);
+				closesocket(ServerSocket);
 
 				break;
 		}
@@ -213,6 +212,9 @@ unsigned SendThread(void* Arg)
 		//SendPacket(ServerSocket, SendBuilder);
 	}
 
+	SDL_DestroyRenderer(MyRenderer);
+	SDL_DestroyWindow(MyWindow);
+	SDL_Quit();
 
 	return 0;
 }
