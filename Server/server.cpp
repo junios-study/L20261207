@@ -4,7 +4,8 @@
 #define NOMINMAX
 
 #include <iostream>
-#include <WinSock2.h>
+#include <WinSock2.h> //ipv4
+#include <WS2tcpip.h> //ipv6 Áö¿ø
 #include <string>
 
 #include "flatbuffers/flatbuffers.h"
@@ -116,6 +117,17 @@ int main()
 						if (RecvBytes <= 0)
 						{
 							SOCKET DisconnectedSocket = ReadSockets.fd_array[i];
+
+							SOCKADDR_IN DisconnectAddr;
+							int DisconnectAddrLength = sizeof(DisconnectAddr);
+							if (getpeername(DisconnectedSocket, (struct sockaddr*)&DisconnectAddr, &DisconnectAddrLength) == 0) {
+								char IP[INET_ADDRSTRLEN];
+								inet_ntop(AF_INET, &DisconnectAddr.sin_addr, IP, sizeof(IP));
+
+								std::cout << "Player disconnected. " << inet_ntoa(DisconnectAddr.sin_addr) << std::endl;
+							}
+
+
 							closesocket(DisconnectedSocket);
 							FD_CLR(DisconnectedSocket, &ReadSockets);
 							SessionManager.Remove(DisconnectedSocket);
