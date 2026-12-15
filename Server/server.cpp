@@ -227,19 +227,21 @@ void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
 {
 	flatbuffers::FlatBufferBuilder SendBuilder;
 
-	UserEvents::CreateS2C_Spawn(SendBuilder,
+	auto SpawnData = UserEvents::CreateS2C_Spawn(SendBuilder,
 		(uint32_t)NewPlayerInfo.PlayerID,
-		NewPlayerInfo.X,
-		NewPlayerInfo.Y,
-		NewPlayerInfo.R,
-		NewPlayerInfo.G,
-		NewPlayerInfo.B
+		(uint16_t)NewPlayerInfo.X,
+		(uint16_t)NewPlayerInfo.Y,
+		(uint8_t)NewPlayerInfo.R,
+		(uint8_t)NewPlayerInfo.G,
+		(uint8_t)NewPlayerInfo.B
 	);
 
+	SendBuilder.Finish(SpawnData);
 
 	for (const auto& Data : SessionManager.Session)
 	{
 		////SessionManager.Session[NewPlayerInfo.PlayerID].;
-		send(Data.second.PlayerID, (char*)SendBuilder.GetBufferPointer(), (int)SendBuilder.GetSize(), 0);
+		std::cout << SendBuilder.GetSize() << std::endl;
+		SendPacket(Data.second.PlayerID, SendBuilder);
 	}
 }
