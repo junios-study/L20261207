@@ -21,6 +21,8 @@
 
 #pragma comment(lib, "ws2_32")
 
+
+SOCKET MyPlayerID;
 std::string UserID;
 
 SDL_Window* MyWindow;
@@ -41,6 +43,7 @@ unsigned RecvThread(void* Arg);
 unsigned SendThread(void* Arg);
 
 void Render();
+void SendPlayerMove(SOCKET ServerSocket, int KeyCode, int State);
 
 
 int SDL_main(int argc, char* argv[])
@@ -164,6 +167,27 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 				}
 			}
 		}
+		case UserEvents::EventType_S2C_UserID:
+		{
+			auto UserIDData = RecvEventData->data_as_S2C_UserID();
+			if (UserIDData)
+			{
+				MyPlayerID = UserIDData->player_id();
+			}
+		}
+		break;
+
+		case UserEvents::EventType::EventType_S2C_PlayMove:
+		{
+			auto MoveData = RecvEventData->data_as_S2C_PlayMove();
+			if (MoveData)
+			{
+				std::lock_guard<std::mutex> Lock(SessionLock);
+
+				SessionManager.Session[MoveData->player_id()].X = MoveData->x();
+				SessionManager.Session[MoveData->player_id()].Y = MoveData->y();
+			}
+		}
 		break;
 	}
 }
@@ -195,12 +219,42 @@ unsigned SendThread(void* Arg)
 				break;
 
 			case SDL_KEYDOWN:
+			{
+				SDL_Keycode KeyCode = MyEvent.key.keysym.sym;
+				switch (KeyCode)
+				{
+					case SDLK_w:
+					case SDLK_a:
+					case SDLK_s:
+					case SDLK_d:
+					case SDLK_UP:
+					case SDLK_DOWN:
+					case SDLK_LEFT:
+					case SDLK_RIGHT:
+					SendPlayerMove(ServerSocket, KeyCode, 1);
+					break;
+				}
 				break;
-
+			}
 			case SDL_KEYUP:
-				break;
+			{
+				SDL_Keycode KeyCode = MyEvent.key.keysym.sym;
+				switch (KeyCode)
+				{
+					case SDLK_w:
+					case SDLK_a:
+					case SDLK_s:
+					case SDLK_d:
+					case SDLK_UP:
+					case SDLK_DOWN:
+					case SDLK_LEFT:
+					case SDLK_RIGHT:
+					SendPlayerMove(ServerSocket, KeyCode, 0);
+					break;
+				}
+			}
+			break;
 
-				break;
 		}
 
 		SendBuilder.Clear();
@@ -262,4 +316,24 @@ void Render()
 
 	SDL_RenderPresent(MyRenderer);
 
+}
+
+void SendPlayerMove(SOCKET ServerSocket, int KeyCode, int State)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	auto MoveData = UserEvents::CreateC2S_PlayMove(
+		SendBuilder,
+		(uint32_t)MyPlayerID,
+		KeyCode,
+		State
+	);
+
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_C2S_PlayMove,
+		MoveData.Union());
+	SendBuilder.Finish(EventData);
+
+	SendPacket(ServerSocket, SendBuilder);
 }

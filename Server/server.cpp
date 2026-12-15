@@ -12,6 +12,8 @@
 #include "UserEvents_generated.h"
 #include "Common.h"
 
+#include "SDL_keycode.h"
+
 #pragma comment(lib, "ws2_32")
 
 FSessionManager SessionManager;
@@ -28,7 +30,9 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 void SendAllSpawnPlayers(const PlayerInfo& NewPlayerInfo);
 void SendAllDestroyPlayers(SOCKET DestroyedPlayerID);
 
+void SendUserID(SOCKET UserID);
 
+void SendAllMoveData(const PlayerInfo& MovePlayerInfo);
 
 //entry point
 int main()
@@ -101,6 +105,8 @@ int main()
 						NewPlayer.R = rand() % 255;
 						NewPlayer.G = rand() % 255;
 						NewPlayer.B = rand() % 255;
+
+						SendUserID(ClientSocket);
 
 						SessionManager.Add(ClientSocket, NewPlayer);
 						for (const auto& SendPlayer : SessionManager.Session)
@@ -180,45 +186,35 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 
 	switch (RecvEventData->data_type())
 	{
-	case UserEvents::EventType_C2S_PlayerChat:
-	{
-		auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
-		if (ChatData)
+		case UserEvents::EventType_C2S_PlayMove:
 		{
-			std::cout << ChatData->user_id()->c_str() << std::endl;
-			std::cout << ChatData->message()->c_str() << std::endl;
-
-
-			CreateS2C_PlayerChat(SendBuilder,
-				ChatData->player_id(),
-				ChatData->user_id()->c_str(),
-				ChatData->message()->c_str()
-			);
-
-			//Session
-			//playerid
-			//userid
-			//위치
-			//인벤토리
-			//스텟
-			//socket
-			//DB 연결해서 가져오기
-			//핑정보
-			//Session Manager
-			for (int i = 0; i < (int)ReadSockets.fd_count; ++i)
+			auto MoveData = RecvEventData->data_as_C2S_PlayMove();
+			if (MoveData)
 			{
-				if (ReadSockets.fd_array[i] != ListenSocket)
+				int PlayerID = MoveData->player_id();
+				switch (MoveData->key_code())
 				{
-					SendPacket(ReadSockets.fd_array[i], SendBuilder);
+					case SDLK_w:
+					//case SDLK_UP:
+						SessionManager.Session[PlayerID].Y--;
+						break;
+					case SDLK_s:
+					//case SDLK_DOWN:
+						SessionManager.Session[PlayerID].Y++;
+						break;
+					case SDLK_a:
+					//case SDLK_LEFT:
+						SessionManager.Session[PlayerID].X--;
+						break;
+					case SDLK_d:
+					//case SDLK_RIGHT:
+						SessionManager.Session[PlayerID].X++;
+						break;
 				}
+
+				SendAllMoveData(SessionManager.Session[PlayerID]);
 			}
 		}
-		else
-		{
-
-		}
-	}
-	break;
 	}
 }
 
@@ -264,6 +260,52 @@ void SendAllDestroyPlayers(SOCKET DestroyedPlayerID)
 		GetTimeStamp(),
 		UserEvents::EventType_S2C_Destroy,
 		SpawnData.Union());
+
+	SendBuilder.Finish(EventData);
+
+	for (const auto& Data : SessionManager.Session)
+	{
+		SendPacket(Data.second.PlayerID, SendBuilder);
+	}
+}
+
+void SendUserID(SOCKET UserID)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	//Data
+	auto UserData = UserEvents::CreateS2C_UserID(SendBuilder,
+		(uint32_t)UserID
+	);
+
+	//header, code, timestamp
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_UserID,
+		UserData.Union());
+
+	SendBuilder.Finish(EventData);
+
+	SendPacket(UserID, SendBuilder);
+
+}
+
+void SendAllMoveData(const PlayerInfo& MovePlayerInfo)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	//Data
+	auto MoveData = UserEvents::CreateC2S_PlayMove(SendBuilder,
+		(uint32_t)MovePlayerInfo.PlayerID,
+		(uint16_t)MovePlayerInfo.X,
+		(uint16_t)MovePlayerInfo.Y
+	);
+
+	//header, code, timestamp
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_C2S_PlayMove,
+		MoveData.Union());
 
 	SendBuilder.Finish(EventData);
 

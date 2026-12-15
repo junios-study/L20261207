@@ -33,6 +33,9 @@ struct S2C_SpawnBuilder;
 struct S2C_Destroy;
 struct S2C_DestroyBuilder;
 
+struct S2C_UserID;
+struct S2C_UserIDBuilder;
+
 struct EventData;
 struct EventDataBuilder;
 
@@ -80,11 +83,12 @@ enum EventType : uint8_t {
   EventType_S2C_PlayMove = 4,
   EventType_S2C_Spawn = 5,
   EventType_S2C_Destroy = 6,
+  EventType_S2C_UserID = 7,
   EventType_MIN = EventType_NONE,
-  EventType_MAX = EventType_S2C_Destroy
+  EventType_MAX = EventType_S2C_UserID
 };
 
-inline const EventType (&EnumValuesEventType())[7] {
+inline const EventType (&EnumValuesEventType())[8] {
   static const EventType values[] = {
     EventType_NONE,
     EventType_C2S_PlayerChat,
@@ -92,13 +96,14 @@ inline const EventType (&EnumValuesEventType())[7] {
     EventType_C2S_PlayMove,
     EventType_S2C_PlayMove,
     EventType_S2C_Spawn,
-    EventType_S2C_Destroy
+    EventType_S2C_Destroy,
+    EventType_S2C_UserID
   };
   return values;
 }
 
 inline const char * const *EnumNamesEventType() {
-  static const char * const names[8] = {
+  static const char * const names[9] = {
     "NONE",
     "C2S_PlayerChat",
     "S2C_PlayerChat",
@@ -106,13 +111,14 @@ inline const char * const *EnumNamesEventType() {
     "S2C_PlayMove",
     "S2C_Spawn",
     "S2C_Destroy",
+    "S2C_UserID",
     nullptr
   };
   return names;
 }
 
 inline const char *EnumNameEventType(EventType e) {
-  if (::flatbuffers::IsOutRange(e, EventType_NONE, EventType_S2C_Destroy)) return "";
+  if (::flatbuffers::IsOutRange(e, EventType_NONE, EventType_S2C_UserID)) return "";
   const size_t index = static_cast<size_t>(e);
   return EnumNamesEventType()[index];
 }
@@ -143,6 +149,10 @@ template<> struct EventTypeTraits<UserEvents::S2C_Spawn> {
 
 template<> struct EventTypeTraits<UserEvents::S2C_Destroy> {
   static const EventType enum_value = EventType_S2C_Destroy;
+};
+
+template<> struct EventTypeTraits<UserEvents::S2C_UserID> {
+  static const EventType enum_value = EventType_S2C_UserID;
 };
 
 template <bool B = false>
@@ -340,8 +350,8 @@ struct C2S_PlayMove FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   uint32_t player_id() const {
     return GetField<uint32_t>(VT_PLAYER_ID, 0);
   }
-  uint16_t key_code() const {
-    return GetField<uint16_t>(VT_KEY_CODE, 0);
+  int32_t key_code() const {
+    return GetField<int32_t>(VT_KEY_CODE, 0);
   }
   uint8_t key_state() const {
     return GetField<uint8_t>(VT_KEY_STATE, 0);
@@ -350,7 +360,7 @@ struct C2S_PlayMove FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<uint32_t>(verifier, VT_PLAYER_ID, 4) &&
-           VerifyField<uint16_t>(verifier, VT_KEY_CODE, 2) &&
+           VerifyField<int32_t>(verifier, VT_KEY_CODE, 4) &&
            VerifyField<uint8_t>(verifier, VT_KEY_STATE, 1) &&
            verifier.EndTable();
   }
@@ -363,8 +373,8 @@ struct C2S_PlayMoveBuilder {
   void add_player_id(uint32_t player_id) {
     fbb_.AddElement<uint32_t>(C2S_PlayMove::VT_PLAYER_ID, player_id, 0);
   }
-  void add_key_code(uint16_t key_code) {
-    fbb_.AddElement<uint16_t>(C2S_PlayMove::VT_KEY_CODE, key_code, 0);
+  void add_key_code(int32_t key_code) {
+    fbb_.AddElement<int32_t>(C2S_PlayMove::VT_KEY_CODE, key_code, 0);
   }
   void add_key_state(uint8_t key_state) {
     fbb_.AddElement<uint8_t>(C2S_PlayMove::VT_KEY_STATE, key_state, 0);
@@ -383,11 +393,11 @@ struct C2S_PlayMoveBuilder {
 inline ::flatbuffers::Offset<C2S_PlayMove> CreateC2S_PlayMove(
     ::flatbuffers::FlatBufferBuilder &_fbb,
     uint32_t player_id = 0,
-    uint16_t key_code = 0,
+    int32_t key_code = 0,
     uint8_t key_state = 0) {
   C2S_PlayMoveBuilder builder_(_fbb);
-  builder_.add_player_id(player_id);
   builder_.add_key_code(key_code);
+  builder_.add_player_id(player_id);
   builder_.add_key_state(key_state);
   return builder_.Finish();
 }
@@ -588,6 +598,48 @@ inline ::flatbuffers::Offset<S2C_Destroy> CreateS2C_Destroy(
   return builder_.Finish();
 }
 
+struct S2C_UserID FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
+  typedef S2C_UserIDBuilder Builder;
+  enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
+    VT_PLAYER_ID = 4
+  };
+  uint32_t player_id() const {
+    return GetField<uint32_t>(VT_PLAYER_ID, 0);
+  }
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
+    return VerifyTableStart(verifier) &&
+           VerifyField<uint32_t>(verifier, VT_PLAYER_ID, 4) &&
+           verifier.EndTable();
+  }
+};
+
+struct S2C_UserIDBuilder {
+  typedef S2C_UserID Table;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_player_id(uint32_t player_id) {
+    fbb_.AddElement<uint32_t>(S2C_UserID::VT_PLAYER_ID, player_id, 0);
+  }
+  explicit S2C_UserIDBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
+        : fbb_(_fbb) {
+    start_ = fbb_.StartTable();
+  }
+  ::flatbuffers::Offset<S2C_UserID> Finish() {
+    const auto end = fbb_.EndTable(start_);
+    auto o = ::flatbuffers::Offset<S2C_UserID>(end);
+    return o;
+  }
+};
+
+inline ::flatbuffers::Offset<S2C_UserID> CreateS2C_UserID(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    uint32_t player_id = 0) {
+  S2C_UserIDBuilder builder_(_fbb);
+  builder_.add_player_id(player_id);
+  return builder_.Finish();
+}
+
 struct EventData FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef EventDataBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
@@ -623,6 +675,9 @@ struct EventData FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   const UserEvents::S2C_Destroy *data_as_S2C_Destroy() const {
     return data_type() == UserEvents::EventType_S2C_Destroy ? static_cast<const UserEvents::S2C_Destroy *>(data()) : nullptr;
   }
+  const UserEvents::S2C_UserID *data_as_S2C_UserID() const {
+    return data_type() == UserEvents::EventType_S2C_UserID ? static_cast<const UserEvents::S2C_UserID *>(data()) : nullptr;
+  }
   template <bool B = false>
   bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
@@ -656,6 +711,10 @@ template<> inline const UserEvents::S2C_Spawn *EventData::data_as<UserEvents::S2
 
 template<> inline const UserEvents::S2C_Destroy *EventData::data_as<UserEvents::S2C_Destroy>() const {
   return data_as_S2C_Destroy();
+}
+
+template<> inline const UserEvents::S2C_UserID *EventData::data_as<UserEvents::S2C_UserID>() const {
+  return data_as_S2C_UserID();
 }
 
 struct EventDataBuilder {
@@ -722,6 +781,10 @@ inline bool VerifyEventType(::flatbuffers::VerifierTemplate<B> &verifier, const 
     }
     case EventType_S2C_Destroy: {
       auto ptr = reinterpret_cast<const UserEvents::S2C_Destroy *>(obj);
+      return verifier.VerifyTable(ptr);
+    }
+    case EventType_S2C_UserID: {
+      auto ptr = reinterpret_cast<const UserEvents::S2C_UserID *>(obj);
       return verifier.VerifyTable(ptr);
     }
     default: return true;
