@@ -87,7 +87,11 @@ int SDL_main(int argc, char* argv[])
 	//	Sleep(0);
 	//}
 
-	closesocket(ServerSocket);
+
+	SDL_DestroyRenderer(MyRenderer);
+	SDL_DestroyWindow(MyWindow);
+	SDL_Quit();
+
 
 	WSACleanup();
 
@@ -151,6 +155,18 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 			}
 		}
 		break;
+		case UserEvents::EventType_S2C_Destroy:
+		{
+			auto DestroyData = RecvEventData->data_as_S2C_Destroy();
+			if (DestroyData)
+			{
+				{
+					std::lock_guard<std::mutex> Lock(SessionLock);
+					SessionManager.Remove(DestroyData->player_id());
+				}
+			}
+		}
+		break;
 	}
 }
  
@@ -176,6 +192,8 @@ unsigned SendThread(void* Arg)
 		{
 			case SDL_QUIT:
 				bIsRunning = false;
+				shutdown(ServerSocket, SD_BOTH);
+
 				break;
 		}
 
@@ -195,16 +213,9 @@ unsigned SendThread(void* Arg)
 		//SendPacket(ServerSocket, SendBuilder);
 	}
 
-	SDL_DestroyWindow(MyWindow);
-	SDL_Quit();
 
 	return 0;
 }
-
-struct FParamLineTrace
-{
-
-};
 
 unsigned RecvThread(void* Arg)
 {

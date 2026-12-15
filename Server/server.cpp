@@ -24,7 +24,9 @@ void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID,
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
 
-void SendAllPlayers(const PlayerInfo& NewPlayerInfo);
+void SendAllSpawnPlayers(const PlayerInfo& NewPlayerInfo);
+void SendAllDestroyPlayers(SOCKET DestroyedPlayerID);
+
 
 
 //entry point
@@ -93,15 +95,17 @@ int main()
 						//서버에 신규 유저 등록
 						PlayerInfo NewPlayer;
 						NewPlayer.PlayerID = ClientSocket;
-						NewPlayer.X = rand() % 800;
-						NewPlayer.Y = rand() % 600;
+						NewPlayer.X = rand() % 400;
+						NewPlayer.Y = rand() % 300;
 						NewPlayer.R = rand() % 255;
 						NewPlayer.G = rand() % 255;
 						NewPlayer.B = rand() % 255;
 
 						SessionManager.Add(ClientSocket, NewPlayer);
-
-						SendAllPlayers(NewPlayer);
+						for (const auto& SendPlayer : SessionManager.Session)
+						{
+							SendAllSpawnPlayers(SendPlayer.second);
+						}
 					}
 					else
 					{
@@ -111,8 +115,12 @@ int main()
 
 						if (RecvBytes <= 0)
 						{
-							closesocket(ReadSockets.fd_array[i]);
-							FD_CLR(ReadSockets.fd_array[i], &ReadSockets);
+							SOCKET DisconnectedSocket = ReadSockets.fd_array[i];
+							closesocket(DisconnectedSocket);
+							FD_CLR(DisconnectedSocket, &ReadSockets);
+							SessionManager.Remove(DisconnectedSocket);
+
+							SendAllDestroyPlayers(DisconnectedSocket);
 							break;
 						}
 
@@ -146,29 +154,6 @@ void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID,
 	Builder.Finish(EventData); //[][][][][]..[][][][]
 }
 
-//class Command
-//{
-//
-//};
-//
-//class MoveCommand : public Command
-//{
-//
-//};
-//
-//class ChatCommon : public Command
-//{
-//
-//};
-
-//struct EventData
-//{
-//	int timestampe;
-//	enum EventType;
-//	C2S_PlayerChat Data;
-//	S2C_PlayerChat Data;
-//};
-//C2S_PlayerChat
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 {
 	//builder 패턴
@@ -225,18 +210,18 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 	}
 }
 
-void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
+void SendAllSpawnPlayers(const PlayerInfo& SendPlayerInfo)
 {
 	flatbuffers::FlatBufferBuilder SendBuilder;
 
 	//Data
 	auto SpawnData = UserEvents::CreateS2C_Spawn(SendBuilder,
-		(uint32_t)NewPlayerInfo.PlayerID,
-		(uint16_t)NewPlayerInfo.X,
-		(uint16_t)NewPlayerInfo.Y,
-		(uint8_t)NewPlayerInfo.R,
-		(uint8_t)NewPlayerInfo.G,
-		(uint8_t)NewPlayerInfo.B
+		(uint32_t)SendPlayerInfo.PlayerID,
+		(uint16_t)SendPlayerInfo.X,
+		(uint16_t)SendPlayerInfo.Y,
+		(uint8_t)SendPlayerInfo.R,
+		(uint8_t)SendPlayerInfo.G,
+		(uint8_t)SendPlayerInfo.B
 	);
 
 	//header, code, timestamp
@@ -249,8 +234,29 @@ void SendAllPlayers(const PlayerInfo& NewPlayerInfo)
 
 	for (const auto& Data : SessionManager.Session)
 	{
-		////SessionManager.Session[NewPlayerInfo.PlayerID].;
-		std::cout << SendBuilder.GetSize() << std::endl;
+		SendPacket(Data.second.PlayerID, SendBuilder);
+	}
+}
+
+void SendAllDestroyPlayers(SOCKET DestroyedPlayerID)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	//Data
+	auto SpawnData = UserEvents::CreateS2C_Destroy(SendBuilder,
+		(uint32_t)DestroyedPlayerID
+	);
+
+	//header, code, timestamp
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_Destroy,
+		SpawnData.Union());
+
+	SendBuilder.Finish(EventData);
+
+	for (const auto& Data : SessionManager.Session)
+	{
 		SendPacket(Data.second.PlayerID, SendBuilder);
 	}
 }
