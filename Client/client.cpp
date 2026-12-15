@@ -9,7 +9,7 @@
 #include <WinSock2.h>
 #include <Windows.h>
 #include <process.h> //windows api
-//#include <thread> //c++ STL
+#include <mutex> //c++ STL
 #include "SDL.h"
 
 #pragma comment(lib, "SDL2main")
@@ -28,12 +28,19 @@ SDL_Renderer* MyRenderer;
 SDL_Event MyEvent;
 bool bIsRunning = true;
 
+std::mutex SessionLock;
+
+FSessionManager SessionManager;
+
+
 void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
 void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer);
 
 unsigned RecvThread(void* Arg);
 unsigned SendThread(void* Arg);
+
+void Render();
 
 
 int SDL_main(int argc, char* argv[])
@@ -115,18 +122,38 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 
 	switch (RecvEventData->data_type())
 	{
-	case UserEvents::EventType_S2C_PlayerChat:
-	{
-		auto ChatData = RecvEventData->data_as_S2C_PlayerChat();
-		if (ChatData)
+		case UserEvents::EventType_S2C_PlayerChat:
 		{
-			std::cout << ChatData->user_id()->c_str() << " : " << ChatData->message()->c_str() << std::endl;
+			auto ChatData = RecvEventData->data_as_S2C_PlayerChat();
+			if (ChatData)
+			{
+				std::cout << ChatData->user_id()->c_str() << " : " << ChatData->message()->c_str() << std::endl;
+			}
 		}
-	}
-	break;
+		break;
+		case UserEvents::EventType_S2C_Spawn:
+		{
+			auto SpawnData = RecvEventData->data_as_S2C_Spawn();
+			if (SpawnData)
+			{
+				PlayerInfo NewPlayer;
+				NewPlayer.PlayerID = SpawnData->player_id();
+				NewPlayer.X = SpawnData->x();
+				NewPlayer.Y = SpawnData->y();
+				NewPlayer.R = SpawnData->r();
+				NewPlayer.G = SpawnData->g();
+				NewPlayer.B = SpawnData->b();
+
+				{
+					std::lock_guard<std::mutex> Lock(SessionLock);
+					SessionManager.Add(NewPlayer.PlayerID, NewPlayer);
+				}
+			}
+		}
+		break;
 	}
 }
-
+ 
 
 unsigned SendThread(void* Arg)
 {
@@ -153,6 +180,9 @@ unsigned SendThread(void* Arg)
 		}
 
 		SendBuilder.Clear();
+
+
+		Render();
 
 		//std::cout << "Chat : ";
 		//std::cin.getline(Buffer, 1024);
@@ -200,3 +230,27 @@ unsigned RecvThread(void* Arg)
 	return 0;
 }
 
+void Render()
+{
+	//명령어만 적음
+	SDL_SetRenderDrawColor(MyRenderer, 255, 255, 255, 0);
+	SDL_RenderClear(MyRenderer);
+
+	//명령어만 리스트 업, 
+
+	{
+		std::lock_guard<std::mutex> Lock(SessionLock);
+
+		for (const auto& Player : SessionManager.Session)
+		{
+			SDL_SetRenderDrawColor(MyRenderer, Player.second.R, Player.second.G, Player.second.B, 0);
+			SDL_Rect PlayerRect{ Player.second.X, Player.second.Y, 100, 100 };
+			SDL_RenderFillRect(MyRenderer, &PlayerRect);
+		}
+	}
+
+
+
+	SDL_RenderPresent(MyRenderer);
+
+}
