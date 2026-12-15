@@ -182,7 +182,7 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 	//[][][] -> playerid, userid, message º¯È¯
 	auto RecvEventData = UserEvents::GetEventData(OutBuffer);
 
-	std::cout << RecvEventData->timestamp() << std::endl;
+	//std::cout << RecvEventData->timestamp() << std::endl;
 
 	switch (RecvEventData->data_type())
 	{
@@ -215,6 +215,7 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 				SendAllMoveData(SessionManager.Session[PlayerID]);
 			}
 		}
+		break;
 	}
 }
 
@@ -295,7 +296,7 @@ void SendAllMoveData(const PlayerInfo& MovePlayerInfo)
 	flatbuffers::FlatBufferBuilder SendBuilder;
 
 	//Data
-	auto MoveData = UserEvents::CreateC2S_PlayMove(SendBuilder,
+	auto MoveData = UserEvents::CreateS2C_PlayMove(SendBuilder,
 		(uint32_t)MovePlayerInfo.PlayerID,
 		(uint16_t)MovePlayerInfo.X,
 		(uint16_t)MovePlayerInfo.Y
@@ -304,7 +305,7 @@ void SendAllMoveData(const PlayerInfo& MovePlayerInfo)
 	//header, code, timestamp
 	auto EventData = UserEvents::CreateEventData(SendBuilder,
 		GetTimeStamp(),
-		UserEvents::EventType_C2S_PlayMove,
+		UserEvents::EventType_S2C_PlayMove,
 		MoveData.Union());
 
 	SendBuilder.Finish(EventData);

@@ -231,7 +231,7 @@ unsigned SendThread(void* Arg)
 					case SDLK_DOWN:
 					case SDLK_LEFT:
 					case SDLK_RIGHT:
-					SendPlayerMove(ServerSocket, KeyCode, 1);
+						SendPlayerMove(ServerSocket, KeyCode, 1);
 					break;
 				}
 				break;
@@ -249,7 +249,7 @@ unsigned SendThread(void* Arg)
 					case SDLK_DOWN:
 					case SDLK_LEFT:
 					case SDLK_RIGHT:
-					SendPlayerMove(ServerSocket, KeyCode, 0);
+						//SendPlayerMove(ServerSocket, KeyCode, 0);
 					break;
 				}
 			}
