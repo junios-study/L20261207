@@ -83,6 +83,13 @@ enum
     SDLK_x = 'x',
     SDLK_y = 'y',
     SDLK_z = 'z',
+
+    /* Arrow keys - values must match the SDL library's keycodes
+       (SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_x): RIGHT=79, LEFT=80, DOWN=81, UP=82) */
+    SDLK_RIGHT = SDL_SCANCODE_TO_KEYCODE(79),
+    SDLK_LEFT = SDL_SCANCODE_TO_KEYCODE(80),
+    SDLK_DOWN = SDL_SCANCODE_TO_KEYCODE(81),
+    SDLK_UP = SDL_SCANCODE_TO_KEYCODE(82),
 };
 
 #endif /* _SDL_keycode_h */

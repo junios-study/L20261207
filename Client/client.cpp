@@ -56,7 +56,7 @@ int SDL_main(int argc, char* argv[])
 	SOCKET ServerSocket = socket(AF_INET, SOCK_STREAM, 0);
 
 	SOCKADDR_IN ServerSockAddr;
-	ZeroMemory(&ServerSockAddr, 0);
+	ZeroMemory(&ServerSockAddr, sizeof(ServerSockAddr));
 	ServerSockAddr.sin_family = PF_INET;
 	ServerSockAddr.sin_addr.s_addr = inet_addr("192.168.0.173");
 	ServerSockAddr.sin_port = htons(18080);
@@ -167,6 +167,7 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 				}
 			}
 		}
+		break;
 		case UserEvents::EventType_S2C_UserID:
 		{
 			auto UserIDData = RecvEventData->data_as_S2C_UserID();
@@ -221,6 +222,9 @@ unsigned SendThread(void* Arg)
 			case SDL_KEYDOWN:
 			{
 				SDL_Keycode KeyCode = MyEvent.key.keysym.sym;
+				//자동 반복은 반복 이벤트 - 키를 처음 눌렀을 때만 패킷 전송
+				if (MyEvent.key.repeat != 0)
+					break;
 				switch (KeyCode)
 				{
 					case SDLK_w:
@@ -249,7 +253,7 @@ unsigned SendThread(void* Arg)
 					case SDLK_DOWN:
 					case SDLK_LEFT:
 					case SDLK_RIGHT:
-						//SendPlayerMove(ServerSocket, KeyCode, 0);
+						SendPlayerMove(ServerSocket, KeyCode, 0);
 					break;
 				}
 			}
@@ -307,7 +311,7 @@ void Render()
 		for (const auto& Player : SessionManager.Session)
 		{
 			SDL_SetRenderDrawColor(MyRenderer, Player.second.R, Player.second.G, Player.second.B, 0);
-			SDL_Rect PlayerRect{ Player.second.X, Player.second.Y, 100, 100 };
+			SDL_Rect PlayerRect{ (int)Player.second.X, (int)Player.second.Y, 100, 100 };
 			SDL_RenderFillRect(MyRenderer, &PlayerRect);
 		}
 	}
