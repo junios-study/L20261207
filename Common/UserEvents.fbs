@@ -53,6 +53,31 @@ table S2C_UserID {
 	player_id:uint32;
 }
 
+enum AuthResult : byte {
+	AuthSuccess = 0,
+	AuthUserNotFound = 1,
+	AuthWrongPassword = 2,
+	AuthDuplicateUser = 3,
+	AuthInvalidInput = 4,
+	AuthDbError = 5
+}
+
+table C2S_Join {
+	user_id:string;
+	password:string;
+	name:string;
+}
+
+table C2S_Login {
+	user_id:string;
+	password:string;
+}
+
+table S2C_AuthResult {
+	result:AuthResult;
+	message:string;
+}
+
 
 
 union EventType {
@@ -62,7 +87,10 @@ union EventType {
 	S2C_PlayMove,
 	S2C_Spawn,
 	S2C_Destroy,
-	S2C_UserID
+	S2C_UserID,
+	C2S_Join,
+	C2S_Login,
+	S2C_AuthResult
 }
 
 table EventData {

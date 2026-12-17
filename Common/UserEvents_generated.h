@@ -36,6 +36,15 @@ struct S2C_DestroyBuilder;
 struct S2C_UserID;
 struct S2C_UserIDBuilder;
 
+struct C2S_Join;
+struct C2S_JoinBuilder;
+
+struct C2S_Login;
+struct C2S_LoginBuilder;
+
+struct S2C_AuthResult;
+struct S2C_AuthResultBuilder;
+
 struct EventData;
 struct EventDataBuilder;
 
@@ -75,6 +84,48 @@ inline const char *EnumNameChatType(ChatType e) {
   return EnumNamesChatType()[index];
 }
 
+enum AuthResult : int8_t {
+  AuthResult_AuthSuccess = 0,
+  AuthResult_AuthUserNotFound = 1,
+  AuthResult_AuthWrongPassword = 2,
+  AuthResult_AuthDuplicateUser = 3,
+  AuthResult_AuthInvalidInput = 4,
+  AuthResult_AuthDbError = 5,
+  AuthResult_MIN = AuthResult_AuthSuccess,
+  AuthResult_MAX = AuthResult_AuthDbError
+};
+
+inline const AuthResult (&EnumValuesAuthResult())[6] {
+  static const AuthResult values[] = {
+    AuthResult_AuthSuccess,
+    AuthResult_AuthUserNotFound,
+    AuthResult_AuthWrongPassword,
+    AuthResult_AuthDuplicateUser,
+    AuthResult_AuthInvalidInput,
+    AuthResult_AuthDbError
+  };
+  return values;
+}
+
+inline const char * const *EnumNamesAuthResult() {
+  static const char * const names[7] = {
+    "AuthSuccess",
+    "AuthUserNotFound",
+    "AuthWrongPassword",
+    "AuthDuplicateUser",
+    "AuthInvalidInput",
+    "AuthDbError",
+    nullptr
+  };
+  return names;
+}
+
+inline const char *EnumNameAuthResult(AuthResult e) {
+  if (::flatbuffers::IsOutRange(e, AuthResult_AuthSuccess, AuthResult_AuthDbError)) return "";
+  const size_t index = static_cast<size_t>(e);
+  return EnumNamesAuthResult()[index];
+}
+
 enum EventType : uint8_t {
   EventType_NONE = 0,
   EventType_C2S_PlayerChat = 1,
@@ -84,11 +135,14 @@ enum EventType : uint8_t {
   EventType_S2C_Spawn = 5,
   EventType_S2C_Destroy = 6,
   EventType_S2C_UserID = 7,
+  EventType_C2S_Join = 8,
+  EventType_C2S_Login = 9,
+  EventType_S2C_AuthResult = 10,
   EventType_MIN = EventType_NONE,
-  EventType_MAX = EventType_S2C_UserID
+  EventType_MAX = EventType_S2C_AuthResult
 };
 
-inline const EventType (&EnumValuesEventType())[8] {
+inline const EventType (&EnumValuesEventType())[11] {
   static const EventType values[] = {
     EventType_NONE,
     EventType_C2S_PlayerChat,
@@ -97,13 +151,16 @@ inline const EventType (&EnumValuesEventType())[8] {
     EventType_S2C_PlayMove,
     EventType_S2C_Spawn,
     EventType_S2C_Destroy,
-    EventType_S2C_UserID
+    EventType_S2C_UserID,
+    EventType_C2S_Join,
+    EventType_C2S_Login,
+    EventType_S2C_AuthResult
   };
   return values;
 }
 
 inline const char * const *EnumNamesEventType() {
-  static const char * const names[9] = {
+  static const char * const names[12] = {
     "NONE",
     "C2S_PlayerChat",
     "S2C_PlayerChat",
@@ -112,13 +169,16 @@ inline const char * const *EnumNamesEventType() {
     "S2C_Spawn",
     "S2C_Destroy",
     "S2C_UserID",
+    "C2S_Join",
+    "C2S_Login",
+    "S2C_AuthResult",
     nullptr
   };
   return names;
 }
 
 inline const char *EnumNameEventType(EventType e) {
-  if (::flatbuffers::IsOutRange(e, EventType_NONE, EventType_S2C_UserID)) return "";
+  if (::flatbuffers::IsOutRange(e, EventType_NONE, EventType_S2C_AuthResult)) return "";
   const size_t index = static_cast<size_t>(e);
   return EnumNamesEventType()[index];
 }
@@ -153,6 +213,18 @@ template<> struct EventTypeTraits<UserEvents::S2C_Destroy> {
 
 template<> struct EventTypeTraits<UserEvents::S2C_UserID> {
   static const EventType enum_value = EventType_S2C_UserID;
+};
+
+template<> struct EventTypeTraits<UserEvents::C2S_Join> {
+  static const EventType enum_value = EventType_C2S_Join;
+};
+
+template<> struct EventTypeTraits<UserEvents::C2S_Login> {
+  static const EventType enum_value = EventType_C2S_Login;
+};
+
+template<> struct EventTypeTraits<UserEvents::S2C_AuthResult> {
+  static const EventType enum_value = EventType_S2C_AuthResult;
 };
 
 template <bool B = false>
@@ -640,6 +712,216 @@ inline ::flatbuffers::Offset<S2C_UserID> CreateS2C_UserID(
   return builder_.Finish();
 }
 
+struct C2S_Join FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
+  typedef C2S_JoinBuilder Builder;
+  enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
+    VT_USER_ID = 4,
+    VT_PASSWORD = 6,
+    VT_NAME = 8
+  };
+  const ::flatbuffers::String *user_id() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_USER_ID);
+  }
+  const ::flatbuffers::String *password() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_PASSWORD);
+  }
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
+  }
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
+    return VerifyTableStart(verifier) &&
+           VerifyOffset(verifier, VT_USER_ID) &&
+           verifier.VerifyString(user_id()) &&
+           VerifyOffset(verifier, VT_PASSWORD) &&
+           verifier.VerifyString(password()) &&
+           VerifyOffset(verifier, VT_NAME) &&
+           verifier.VerifyString(name()) &&
+           verifier.EndTable();
+  }
+};
+
+struct C2S_JoinBuilder {
+  typedef C2S_Join Table;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_user_id(::flatbuffers::Offset<::flatbuffers::String> user_id) {
+    fbb_.AddOffset(C2S_Join::VT_USER_ID, user_id);
+  }
+  void add_password(::flatbuffers::Offset<::flatbuffers::String> password) {
+    fbb_.AddOffset(C2S_Join::VT_PASSWORD, password);
+  }
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
+    fbb_.AddOffset(C2S_Join::VT_NAME, name);
+  }
+  explicit C2S_JoinBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
+        : fbb_(_fbb) {
+    start_ = fbb_.StartTable();
+  }
+  ::flatbuffers::Offset<C2S_Join> Finish() {
+    const auto end = fbb_.EndTable(start_);
+    auto o = ::flatbuffers::Offset<C2S_Join>(end);
+    return o;
+  }
+};
+
+inline ::flatbuffers::Offset<C2S_Join> CreateC2S_Join(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> user_id = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> password = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0) {
+  C2S_JoinBuilder builder_(_fbb);
+  builder_.add_name(name);
+  builder_.add_password(password);
+  builder_.add_user_id(user_id);
+  return builder_.Finish();
+}
+
+inline ::flatbuffers::Offset<C2S_Join> CreateC2S_JoinDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    const char *user_id = nullptr,
+    const char *password = nullptr,
+    const char *name = nullptr) {
+  auto user_id__ = user_id ? _fbb.CreateString(user_id) : 0;
+  auto password__ = password ? _fbb.CreateString(password) : 0;
+  auto name__ = name ? _fbb.CreateString(name) : 0;
+  return UserEvents::CreateC2S_Join(
+      _fbb,
+      user_id__,
+      password__,
+      name__);
+}
+
+struct C2S_Login FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
+  typedef C2S_LoginBuilder Builder;
+  enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
+    VT_USER_ID = 4,
+    VT_PASSWORD = 6
+  };
+  const ::flatbuffers::String *user_id() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_USER_ID);
+  }
+  const ::flatbuffers::String *password() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_PASSWORD);
+  }
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
+    return VerifyTableStart(verifier) &&
+           VerifyOffset(verifier, VT_USER_ID) &&
+           verifier.VerifyString(user_id()) &&
+           VerifyOffset(verifier, VT_PASSWORD) &&
+           verifier.VerifyString(password()) &&
+           verifier.EndTable();
+  }
+};
+
+struct C2S_LoginBuilder {
+  typedef C2S_Login Table;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_user_id(::flatbuffers::Offset<::flatbuffers::String> user_id) {
+    fbb_.AddOffset(C2S_Login::VT_USER_ID, user_id);
+  }
+  void add_password(::flatbuffers::Offset<::flatbuffers::String> password) {
+    fbb_.AddOffset(C2S_Login::VT_PASSWORD, password);
+  }
+  explicit C2S_LoginBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
+        : fbb_(_fbb) {
+    start_ = fbb_.StartTable();
+  }
+  ::flatbuffers::Offset<C2S_Login> Finish() {
+    const auto end = fbb_.EndTable(start_);
+    auto o = ::flatbuffers::Offset<C2S_Login>(end);
+    return o;
+  }
+};
+
+inline ::flatbuffers::Offset<C2S_Login> CreateC2S_Login(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> user_id = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> password = 0) {
+  C2S_LoginBuilder builder_(_fbb);
+  builder_.add_password(password);
+  builder_.add_user_id(user_id);
+  return builder_.Finish();
+}
+
+inline ::flatbuffers::Offset<C2S_Login> CreateC2S_LoginDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    const char *user_id = nullptr,
+    const char *password = nullptr) {
+  auto user_id__ = user_id ? _fbb.CreateString(user_id) : 0;
+  auto password__ = password ? _fbb.CreateString(password) : 0;
+  return UserEvents::CreateC2S_Login(
+      _fbb,
+      user_id__,
+      password__);
+}
+
+struct S2C_AuthResult FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
+  typedef S2C_AuthResultBuilder Builder;
+  enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
+    VT_RESULT = 4,
+    VT_MESSAGE = 6
+  };
+  UserEvents::AuthResult result() const {
+    return static_cast<UserEvents::AuthResult>(GetField<int8_t>(VT_RESULT, 0));
+  }
+  const ::flatbuffers::String *message() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_MESSAGE);
+  }
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
+    return VerifyTableStart(verifier) &&
+           VerifyField<int8_t>(verifier, VT_RESULT, 1) &&
+           VerifyOffset(verifier, VT_MESSAGE) &&
+           verifier.VerifyString(message()) &&
+           verifier.EndTable();
+  }
+};
+
+struct S2C_AuthResultBuilder {
+  typedef S2C_AuthResult Table;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_result(UserEvents::AuthResult result) {
+    fbb_.AddElement<int8_t>(S2C_AuthResult::VT_RESULT, static_cast<int8_t>(result), 0);
+  }
+  void add_message(::flatbuffers::Offset<::flatbuffers::String> message) {
+    fbb_.AddOffset(S2C_AuthResult::VT_MESSAGE, message);
+  }
+  explicit S2C_AuthResultBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
+        : fbb_(_fbb) {
+    start_ = fbb_.StartTable();
+  }
+  ::flatbuffers::Offset<S2C_AuthResult> Finish() {
+    const auto end = fbb_.EndTable(start_);
+    auto o = ::flatbuffers::Offset<S2C_AuthResult>(end);
+    return o;
+  }
+};
+
+inline ::flatbuffers::Offset<S2C_AuthResult> CreateS2C_AuthResult(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    UserEvents::AuthResult result = UserEvents::AuthResult_AuthSuccess,
+    ::flatbuffers::Offset<::flatbuffers::String> message = 0) {
+  S2C_AuthResultBuilder builder_(_fbb);
+  builder_.add_message(message);
+  builder_.add_result(result);
+  return builder_.Finish();
+}
+
+inline ::flatbuffers::Offset<S2C_AuthResult> CreateS2C_AuthResultDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    UserEvents::AuthResult result = UserEvents::AuthResult_AuthSuccess,
+    const char *message = nullptr) {
+  auto message__ = message ? _fbb.CreateString(message) : 0;
+  return UserEvents::CreateS2C_AuthResult(
+      _fbb,
+      result,
+      message__);
+}
+
 struct EventData FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef EventDataBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
@@ -678,6 +960,15 @@ struct EventData FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   const UserEvents::S2C_UserID *data_as_S2C_UserID() const {
     return data_type() == UserEvents::EventType_S2C_UserID ? static_cast<const UserEvents::S2C_UserID *>(data()) : nullptr;
   }
+  const UserEvents::C2S_Join *data_as_C2S_Join() const {
+    return data_type() == UserEvents::EventType_C2S_Join ? static_cast<const UserEvents::C2S_Join *>(data()) : nullptr;
+  }
+  const UserEvents::C2S_Login *data_as_C2S_Login() const {
+    return data_type() == UserEvents::EventType_C2S_Login ? static_cast<const UserEvents::C2S_Login *>(data()) : nullptr;
+  }
+  const UserEvents::S2C_AuthResult *data_as_S2C_AuthResult() const {
+    return data_type() == UserEvents::EventType_S2C_AuthResult ? static_cast<const UserEvents::S2C_AuthResult *>(data()) : nullptr;
+  }
   template <bool B = false>
   bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
@@ -715,6 +1006,18 @@ template<> inline const UserEvents::S2C_Destroy *EventData::data_as<UserEvents::
 
 template<> inline const UserEvents::S2C_UserID *EventData::data_as<UserEvents::S2C_UserID>() const {
   return data_as_S2C_UserID();
+}
+
+template<> inline const UserEvents::C2S_Join *EventData::data_as<UserEvents::C2S_Join>() const {
+  return data_as_C2S_Join();
+}
+
+template<> inline const UserEvents::C2S_Login *EventData::data_as<UserEvents::C2S_Login>() const {
+  return data_as_C2S_Login();
+}
+
+template<> inline const UserEvents::S2C_AuthResult *EventData::data_as<UserEvents::S2C_AuthResult>() const {
+  return data_as_S2C_AuthResult();
 }
 
 struct EventDataBuilder {
@@ -785,6 +1088,18 @@ inline bool VerifyEventType(::flatbuffers::VerifierTemplate<B> &verifier, const 
     }
     case EventType_S2C_UserID: {
       auto ptr = reinterpret_cast<const UserEvents::S2C_UserID *>(obj);
+      return verifier.VerifyTable(ptr);
+    }
+    case EventType_C2S_Join: {
+      auto ptr = reinterpret_cast<const UserEvents::C2S_Join *>(obj);
+      return verifier.VerifyTable(ptr);
+    }
+    case EventType_C2S_Login: {
+      auto ptr = reinterpret_cast<const UserEvents::C2S_Login *>(obj);
+      return verifier.VerifyTable(ptr);
+    }
+    case EventType_S2C_AuthResult: {
+      auto ptr = reinterpret_cast<const UserEvents::S2C_AuthResult *>(obj);
       return verifier.VerifyTable(ptr);
     }
     default: return true;

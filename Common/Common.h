@@ -59,6 +59,7 @@ int RecvPacket(SOCKET Receiver, char* OutBuffer)
 struct PlayerInfo
 {
 	SOCKET PlayerID;
+	std::string UserID;
 	float X;	//X 좌표 (float - 소수점 누적, 부드러운 이동)
 	float Y;	//Y 좌표 (float - 소수점 누적, 부드러운 이동)
 	int R;

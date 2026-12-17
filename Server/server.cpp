@@ -7,6 +7,8 @@
 #include <WinSock2.h> //ipv4
 #include <WS2tcpip.h> //ipv6 지원
 #include <string>
+#include <pqxx/pqxx>
+#include <Windows.h>	//MultiByteToWideChar - CP949/UTF-8 변환
 
 #include "flatbuffers/flatbuffers.h"
 #include "UserEvents_generated.h"
@@ -37,6 +39,8 @@ FSessionManager SessionManager;
 SOCKET ListenSocket;
 fd_set ReadSockets;
 
+pqxx::connection* MembershipDb = nullptr;	//PostgreSQL membership DB 연결
+
 
 void CreateS2C_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
@@ -55,10 +59,23 @@ void ProcessTick(float DeltaSec);
 int GetKeyBit(int KeyCode);
 bool IsPositionBlocked(const PlayerInfo& SelfPlayerInfo, float CheckX, float CheckY);
 
+bool InitMembershipDb();
+std::string ToUtf8(const std::string& Cp949Str);
+void SendAuthResult(SOCKET ClientSocket, UserEvents::AuthResult Result, const char* Message);
+void RegisterAuthenticatedPlayer(SOCKET ClientSocket, const std::string& UserId, const std::string& Utf8DisplayName);
+void ProcessJoin(SOCKET ClientSocket, const char* UserId, const char* Password, const char* Name);
+void ProcessLogin(SOCKET ClientSocket, const char* UserId, const char* Password);
+
 //entry point
 int main()
 {
 	srand((unsigned int)time(0));
+
+	//PostgreSQL membership DB 연결 - 연결 실패시 서버 종료
+	if (!InitMembershipDb())
+	{
+		return 1;
+	}
 
 	WSAData wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
@@ -118,29 +135,7 @@ int main()
 						FD_SET(ClientSocket, &ReadSockets);
 						std::cout << "Player Connected. " << inet_ntoa(ClientSockAddr.sin_addr) << std::endl;
 
-						//서버에 신규 유저 등록
-						PlayerInfo NewPlayer;
-						NewPlayer.PlayerID = ClientSocket;
-						//기존 플레이어와 겹치지 않는 스폰 위치 탐색
-						int SpawnAttempts = 0;
-						do
-						{
-							NewPlayer.X = (float)(rand() % 400);
-							NewPlayer.Y = (float)(rand() % 300);
-							SpawnAttempts++;
-						}
-						while (SpawnAttempts < 50 && IsPositionBlocked(NewPlayer, NewPlayer.X, NewPlayer.Y));
-						NewPlayer.R = rand() % 255;
-						NewPlayer.G = rand() % 255;
-						NewPlayer.B = rand() % 255;
-
-						SendUserID(ClientSocket);
-
-						SessionManager.Add(ClientSocket, NewPlayer);
-						for (const auto& SendPlayer : SessionManager.Session)
-						{
-							SendAllSpawnPlayers(SendPlayer.second);
-						}
+						//인증 대기 - C2S_Join/C2S_Login 패킷을 받아야 플레이어 등록
 					}
 					else
 					{
@@ -248,6 +243,37 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 							FindPlayer->second.HeldKeys &= ~KeyBit;
 						}
 					}
+				}
+			}
+		}
+		break;
+		case UserEvents::EventType_C2S_Join:
+		{
+			auto JoinData = RecvEventData->data_as_C2S_Join();
+			if (JoinData)
+			{
+				//이미 인증된 소켓의 중복 가입 요청 무시
+				if (SessionManager.Session.find(ClientSocket) == SessionManager.Session.end())
+				{
+					const char* JoinUserId = JoinData->user_id() ? JoinData->user_id()->c_str() : "";
+					const char* JoinPassword = JoinData->password() ? JoinData->password()->c_str() : "";
+					const char* JoinName = JoinData->name() ? JoinData->name()->c_str() : "";
+					ProcessJoin(ClientSocket, JoinUserId, JoinPassword, JoinName);
+				}
+			}
+		}
+		break;
+		case UserEvents::EventType_C2S_Login:
+		{
+			auto LoginData = RecvEventData->data_as_C2S_Login();
+			if (LoginData)
+			{
+				//이미 인증된 소켓의 중복 로그인 요청 무시
+				if (SessionManager.Session.find(ClientSocket) == SessionManager.Session.end())
+				{
+					const char* LoginUserId = LoginData->user_id() ? LoginData->user_id()->c_str() : "";
+					const char* LoginPassword = LoginData->password() ? LoginData->password()->c_str() : "";
+					ProcessLogin(ClientSocket, LoginUserId, LoginPassword);
 				}
 			}
 		}
@@ -398,6 +424,216 @@ bool IsPositionBlocked(const PlayerInfo& SelfPlayerInfo, float CheckX, float Che
 		}
 	}
 	return false;
+}
+
+//PostgreSQL membership DB 연결
+bool InitMembershipDb()
+{
+	try
+	{
+		MembershipDb = new pqxx::connection(
+			"host=127.0.0.1 port=5432 dbname=membership user=postgres password=helloworld");
+
+		std::cout << "Membership DB connected." << std::endl;
+		return true;
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << "Membership DB connect failed: " << e.what() << std::endl;
+		return false;
+	}
+}
+
+//CP949 리터럴을 UTF-8로 변환 (와이어 인증 메시지는 UTF-8)
+std::string ToUtf8(const std::string& Cp949Str)
+{
+	if (Cp949Str.empty())
+	{
+		return Cp949Str;
+	}
+
+	int WideLength = MultiByteToWideChar(949, 0, Cp949Str.c_str(), (int)Cp949Str.size(), nullptr, 0);
+	if (WideLength <= 0)
+	{
+		return Cp949Str;
+	}
+
+	std::wstring WideBuf(WideLength, 0);
+	MultiByteToWideChar(949, 0, Cp949Str.c_str(), (int)Cp949Str.size(), &WideBuf[0], WideLength);
+
+	int Utf8Length = WideCharToMultiByte(CP_UTF8, 0, WideBuf.c_str(), WideLength, nullptr, 0, nullptr, nullptr);
+	if (Utf8Length <= 0)
+	{
+		return Cp949Str;
+	}
+
+	std::string Utf8Buf(Utf8Length, 0);
+	WideCharToMultiByte(CP_UTF8, 0, WideBuf.c_str(), WideLength, &Utf8Buf[0], Utf8Length, nullptr, nullptr);
+
+	return Utf8Buf;
+}
+
+//인증 결과 패킷 전송
+void SendAuthResult(SOCKET ClientSocket, UserEvents::AuthResult Result, const char* Message)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	auto AuthData = UserEvents::CreateS2C_AuthResult(SendBuilder,
+		Result,
+		SendBuilder.CreateString(Message)
+	);
+
+	auto EventData = UserEvents::CreateEventData(SendBuilder,
+		GetTimeStamp(),
+		UserEvents::EventType_S2C_AuthResult,
+		AuthData.Union());
+
+	SendBuilder.Finish(EventData);
+
+	SendPacket(ClientSocket, SendBuilder);
+}
+
+//인증 성공한 클라이언트를 플레이어 등록 (스폰 정보 브로드캐스트 포함)
+void RegisterAuthenticatedPlayer(SOCKET ClientSocket, const std::string& UserId, const std::string& Utf8DisplayName)
+{
+	//서버에 신규 유저 등록
+	PlayerInfo NewPlayer;
+	NewPlayer.PlayerID = ClientSocket;
+	NewPlayer.UserID = UserId;
+	//기존 플레이어와 겹치지 않는 스폰 위치 탐색
+	int SpawnAttempts = 0;
+	do
+	{
+		NewPlayer.X = (float)(rand() % 400);
+		NewPlayer.Y = (float)(rand() % 300);
+		SpawnAttempts++;
+	}
+	while (SpawnAttempts < 50 && IsPositionBlocked(NewPlayer, NewPlayer.X, NewPlayer.Y));
+	NewPlayer.R = rand() % 255;
+	NewPlayer.G = rand() % 255;
+	NewPlayer.B = rand() % 255;
+
+	//환영 메시지 (CP949 리터럴 + UTF-8 이름 -> UTF-8 조립)
+	std::string WelcomeMessage = ToUtf8("환영합니다, ") + Utf8DisplayName + ToUtf8("님!");
+	SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthSuccess, WelcomeMessage.c_str());
+
+	SendUserID(ClientSocket);
+
+	SessionManager.Add(ClientSocket, NewPlayer);
+	for (const auto& SendPlayer : SessionManager.Session)
+	{
+		SendAllSpawnPlayers(SendPlayer.second);
+	}
+
+	std::cout << "Player authenticated. user_id: " << UserId << std::endl;
+}
+
+//회원가입: user_tbl에 신규 사용자 등록 후 인증
+void ProcessJoin(SOCKET ClientSocket, const char* UserId, const char* Password, const char* Name)
+{
+	//빈 값 검증
+	if (UserId[0] == 0 || Password[0] == 0 || Name[0] == 0)
+	{
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthInvalidInput, ToUtf8("아이디/비밀번호/이름을 모두 입력하세요.").c_str());
+		return;
+	}
+
+	//클라이언트 입력은 이미 UTF-8 (SDL_TEXTINPUT) - 그대로 DB에 사용
+	std::string Utf8UserId = UserId;
+	std::string Utf8Password = Password;
+	std::string Utf8Name = Name;
+
+	try
+	{
+		pqxx::work Tx(*MembershipDb);
+
+		//중복 아이디 확인
+		pqxx::result Exists = Tx.exec("SELECT 1 FROM user_tbl WHERE user_id = $1", pqxx::params(Tx, Utf8UserId));
+
+		if (!Exists.empty())
+		{
+			Tx.abort();
+			SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthDuplicateUser, ToUtf8("이미 사용 중인 아이디입니다.").c_str());
+			return;
+		}
+
+		Tx.exec("INSERT INTO user_tbl (user_id, password, name) VALUES ($1, $2, $3)",
+			pqxx::params(Tx, Utf8UserId, Utf8Password, Utf8Name));
+
+		Tx.commit();
+	}
+	catch (const pqxx::unique_violation&)
+	{
+		//유니크 제약 위반 (동시 요청) - 중복 아이디로 처리
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthDuplicateUser, ToUtf8("이미 사용 중인 아이디입니다.").c_str());
+		return;
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << "Join failed: " << e.what() << std::endl;
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthDbError, ToUtf8("서버 오류가 발생했습니다. 잠시 후 다시 시도하세요.").c_str());
+		return;
+	}
+
+	std::cout << "New user joined. user_id: " << UserId << std::endl;
+	RegisterAuthenticatedPlayer(ClientSocket, UserId, Utf8Name);
+}
+
+//로그인: user_tbl에서 아이디/비밀번호 확인 후 인증
+void ProcessLogin(SOCKET ClientSocket, const char* UserId, const char* Password)
+{
+	//빈 값 검증
+	if (UserId[0] == 0 || Password[0] == 0)
+	{
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthInvalidInput, ToUtf8("아이디와 비밀번호를 입력하세요.").c_str());
+		return;
+	}
+
+	//클라이언트 입력은 이미 UTF-8 (SDL_TEXTINPUT) - 그대로 DB에 사용
+	std::string Utf8UserId = UserId;
+	std::string Utf8Password = Password;
+
+	std::string StoredPassword;
+	std::string Utf8Name;
+
+	try
+	{
+		pqxx::nontransaction Tx(*MembershipDb);
+
+		pqxx::result Found = Tx.exec("SELECT password, name FROM user_tbl WHERE user_id = $1", pqxx::params(Tx, Utf8UserId));
+
+		if (Found.empty())
+		{
+			SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthUserNotFound, ToUtf8("존재하지 않는 아이디입니다.").c_str());
+			return;
+		}
+
+		StoredPassword = Found[0]["password"].as<std::string>();
+		Utf8Name = Found[0]["name"].as<std::string>();
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << "Login failed: " << e.what() << std::endl;
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthDbError, ToUtf8("서버 오류가 발생했습니다. 잠시 후 다시 시도하세요.").c_str());
+		return;
+	}
+
+	if (StoredPassword != Utf8Password)
+	{
+		SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthWrongPassword, ToUtf8("비밀번호가 일치하지 않습니다.").c_str());
+		return;
+	}
+
+		//duplicate login guard - reject if this user_id already has an active session
+		for (const auto& ExistingSession : SessionManager.Session)
+		{
+			if (ExistingSession.second.UserID == UserId)
+			{
+				SendAuthResult(ClientSocket, UserEvents::AuthResult_AuthDuplicateUser, ToUtf8("이미 로그인된 계정입니다.").c_str());
+				return;
+			}
+		}
+	RegisterAuthenticatedPlayer(ClientSocket, UserId, Utf8Name);
 }
 
 void ProcessTick(float DeltaSec)
