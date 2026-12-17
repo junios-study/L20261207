@@ -11,6 +11,7 @@
 #include <Windows.h>
 #include <process.h> //windows api
 #include <mutex> //c++ STL
+#include <vector> //std::vector (chat lines)
 #include "SDL.h"
 #include <SDL_ttf.h>
 
@@ -65,6 +66,15 @@ std::mutex SessionLock;
 
 FSessionManager SessionManager;
 
+//chat state (all strings UTF-8): Enter opens input, Enter sends, Esc cancels
+bool ChatMode = false;
+std::string ChatInput;
+std::mutex ChatLock;
+std::vector<std::string> ChatLines;
+
+const int MAX_CHAT_LINES = 5;
+const int MAX_CHAT_INPUT_CHARS = 60;
+
 
 void CreateC2S_PlayerChat(flatbuffers::FlatBufferBuilder& Builder, int PlayerID, const char* UserID, const char* Message);
 
@@ -75,6 +85,10 @@ unsigned SendThread(void* Arg);
 
 void Render();
 void SendPlayerMove(SOCKET ServerSocket, int KeyCode, int State);
+
+void SendChatMessage(SOCKET ServerSocket);
+int CountUtf8Chars(const std::string& Str);
+void EraseLastUtf8Char(std::string& Str);
 bool Authenticate(SOCKET ServerSocket);
 
 
@@ -158,6 +172,39 @@ int SDL_main(int argc, char* argv[])
 						SDL_Keycode KeyCode = MyEvent.key.keysym.sym;
 						if (MyEvent.key.repeat != 0)
 							break;
+
+							// chat : Enter opens the input mode (when not chatting)
+							if (!ChatMode && (KeyCode == SDLK_RETURN || KeyCode == SDLK_KP_ENTER))
+							{
+								ChatMode = true;
+								ChatInput.clear();
+								break;
+							}
+
+							// in chat mode : movement keys are ignored, Enter=send / Esc=cancel / Backspace=erase
+							if (ChatMode)
+							{
+								switch (KeyCode)
+								{
+								case SDLK_RETURN:
+								case SDLK_KP_ENTER:
+									SendChatMessage(ServerSocket);
+									ChatMode = false;
+									ChatInput.clear();
+									break;
+								case SDLK_ESCAPE:
+									ChatMode = false;
+									ChatInput.clear();
+									break;
+								case SDLK_BACKSPACE:
+									if (!ChatInput.empty())
+									{
+										EraseLastUtf8Char(ChatInput);
+									}
+									break;
+								}
+								break;
+							}
 						switch (KeyCode)
 						{
 							case SDLK_w:
@@ -173,6 +220,19 @@ int SDL_main(int argc, char* argv[])
 						}
 						break;
 					}
+
+					case SDL_TEXTINPUT:
+					{
+						if (ChatMode)
+						{
+							ChatInput += MyEvent.text.text;
+							while (CountUtf8Chars(ChatInput) > MAX_CHAT_INPUT_CHARS)
+							{
+								EraseLastUtf8Char(ChatInput);
+							}
+						}
+					}
+					break;
 
 					case SDL_KEYUP:
 					{
@@ -265,7 +325,24 @@ void ProcessPacket(SOCKET ServerSocket, const char* OutBuffer)
 			auto ChatData = RecvEventData->data_as_S2C_PlayerChat();
 			if (ChatData)
 			{
-				std::cout << ChatData->user_id()->c_str() << " : " << ChatData->message()->c_str() << std::endl;
+				const char* ChatUserID = ChatData->user_id() ? ChatData->user_id()->c_str() : "";
+				const char* ChatMessage = ChatData->message() ? ChatData->message()->c_str() : "";
+
+				std::string ChatLine;
+				ChatLine += ChatUserID;
+				ChatLine += " : ";
+				ChatLine += ChatMessage;
+
+				{
+					std::lock_guard<std::mutex> ChatGuard(ChatLock);
+					ChatLines.push_back(ChatLine);
+					while ((int)ChatLines.size() > MAX_CHAT_LINES)
+					{
+						ChatLines.erase(ChatLines.begin());
+					}
+				}
+
+				std::cout << "[CHAT] " << ChatLine << std::endl;
 			}
 		}
 		break;
@@ -891,6 +968,38 @@ void Render()
 
 
 
+
+	// chat overlay (bottom-left) : received lines + input line, hint bottom-right
+	{
+		std::vector<std::string> ChatSnapshot;
+		{
+			std::lock_guard<std::mutex> ChatGuard(ChatLock);
+			ChatSnapshot = ChatLines;
+		}
+
+		std::vector<std::string> DrawLines = ChatSnapshot;
+		if (ChatMode)
+		{
+			DrawLines.push_back(std::string("> ") + ChatInput);
+		}
+
+		const int ChatLineHeight = 30;
+		int LineY = 600 - ChatLineHeight * (int)DrawLines.size();
+		for (const auto& Line : DrawLines)
+		{
+			bool IsInputLine = ChatMode && (LineY + ChatLineHeight == 600);
+			DrawTextUtf8(MyRenderer, Line, 10, LineY,
+				IsInputLine ? 255 : 235, IsInputLine ? 220 : 235, IsInputLine ? 80 : 235);
+			LineY += ChatLineHeight;
+		}
+
+		if (!ChatMode)
+		{
+			std::string HintUtf8 = ToUtf8("Enter : Ã¤ÆÃ");
+			int HintW = TextWidthUtf8(HintUtf8);
+			DrawTextUtf8(MyRenderer, HintUtf8, 800 - HintW - 10, 600 - ChatLineHeight, 160, 160, 170);
+		}
+	}
 	SDL_RenderPresent(MyRenderer);
 
 }
@@ -911,6 +1020,23 @@ void SendPlayerMove(SOCKET ServerSocket, int KeyCode, int State)
 		UserEvents::EventType_C2S_PlayMove,
 		MoveData.Union());
 	SendBuilder.Finish(EventData);
+
+	SendPacket(ServerSocket, SendBuilder);
+}
+
+
+//send chat : the server relays to everyone (including the sender), so no local echo
+void SendChatMessage(SOCKET ServerSocket)
+{
+	if (ChatInput.empty())
+	{
+		return;
+	}
+
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	// user_id is filled in by the server from the session (anti-spoofing)
+	CreateC2S_PlayerChat(SendBuilder, (int)MyPlayerID, "", ChatInput.c_str());
 
 	SendPacket(ServerSocket, SendBuilder);
 }

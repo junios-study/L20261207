@@ -54,6 +54,8 @@ void SendUserID(SOCKET UserID);
 
 void SendAllMoveData(const PlayerInfo& MovePlayerInfo);
 
+void SendAllChatData(const PlayerInfo& FromPlayer, const char* Message);
+
 void ProcessTick(float DeltaSec);
 
 int GetKeyBit(int KeyCode);
@@ -278,6 +280,29 @@ void ProcessPacket(SOCKET ClientSocket, const char* OutBuffer)
 			}
 		}
 		break;
+
+		case UserEvents::EventType_C2S_PlayerChat:
+		{
+			auto ChatData = RecvEventData->data_as_C2S_PlayerChat();
+			if (ChatData)
+			{
+				// relay chat only for authenticated sessions (session key = client socket)
+				auto FindPlayer = SessionManager.Session.find(ClientSocket);
+				if (FindPlayer != SessionManager.Session.end())
+				{
+					const char* ChatMessage = ChatData->message() ? ChatData->message()->c_str() : "";
+					size_t MessageLen = strlen(ChatMessage);
+
+					// empty or longer than 255 bytes -> ignore
+					if (MessageLen > 0 && MessageLen <= 255)
+					{
+						SendAllChatData(FindPlayer->second, ChatMessage);
+						std::cout << "[CHAT] " << FindPlayer->second.UserID << std::endl;
+					}
+				}
+			}
+		}
+		break;
 	}
 }
 
@@ -371,6 +396,18 @@ void SendAllMoveData(const PlayerInfo& MovePlayerInfo)
 		MoveData.Union());
 
 	SendBuilder.Finish(EventData);
+
+	for (const auto& Data : SessionManager.Session)
+	{
+		SendPacket(Data.second.PlayerID, SendBuilder);
+	}
+}
+
+void SendAllChatData(const PlayerInfo& FromPlayer, const char* Message)
+{
+	flatbuffers::FlatBufferBuilder SendBuilder;
+
+	CreateS2C_PlayerChat(SendBuilder, (int)FromPlayer.PlayerID, FromPlayer.UserID.c_str(), Message);
 
 	for (const auto& Data : SessionManager.Session)
 	{
